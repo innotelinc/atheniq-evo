@@ -1,0 +1,112 @@
+name: ios
+
+# The app is not vendored: it lives in the pinned atheniq-console upstream, so a
+# Windows checkout cannot build it. This runner bootstraps that one repository
+# and the patch series, then hands the project to EAS, which builds on Apple's
+# toolchain with the signing credentials the Expo account already holds.
+#
+# Before the first run, in this repository:
+#   secrets.EXPO_TOKEN       Expo access token (expo.dev → Account → Access tokens)
+#   vars.EAS_PROJECT_ID      the EAS project id: npx eas-cli project:info in mobile/
+#   secrets.UPSTREAM_TOKEN   a token that can read innotelinc/atheniq-console, if private
+#
+# Apple signing (distribution certificate and App Store provisioning profile)
+# lives in EAS, not here: run `npx eas-cli credentials --platform ios` once from
+# the Expo account, and `npx eas-cli submit` works non-interactively after that.
+# Submission uses the ascAppId and teamId already in mobile/eas.json.
+on:
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: EAS build profile
+        type: choice
+        options:
+          - production
+          - preview
+        default: production
+      submit:
+        description: Submit the finished build to App Store Connect
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: build the iPhone app
+    runs-on: macos-15
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: upstream/atheniq-console/mobile
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: upstream/atheniq-console/mobile/package-lock.json
+
+      # Only the console is needed: Open edX, OpenMAIC and Signara do not ship
+      # inside the app.
+      - name: Fetch the console and apply the patch series
+        working-directory: .
+        env:
+          UPSTREAM_TOKEN: ${{ secrets.UPSTREAM_TOKEN }}
+        run: |
+          if [ -n "${UPSTREAM_TOKEN:-}" ]; then
+            git config --global url."https://x-access-token:${UPSTREAM_TOKEN}@github.com/".insteadOf "https://github.com/"
+          fi
+          bash scripts/bootstrap.sh --only atheniq-console
+
+      - name: Install the app's dependencies
+        run: npm ci
+
+      - name: Typecheck the app
+        run: npx tsc --noEmit
+
+      - name: Bundle the app for iOS
+        run: npx expo export --platform ios --output-dir "$RUNNER_TEMP/ios-bundle"
+
+      # eas.json is checked in, the project id is not: the runner writes it into
+      # its own copy of app.json so a fork builds against its own project.
+      - name: Point the build at its EAS project
+        env:
+          EAS_PROJECT_ID: ${{ vars.EAS_PROJECT_ID }}
+        run: |
+          if [ -z "${EAS_PROJECT_ID:-}" ]; then
+            echo "Set the EAS_PROJECT_ID repository variable (npx eas-cli project:info)." >&2
+            exit 1
+          fi
+          node -e '
+          const fs = require("node:fs");
+          const config = JSON.parse(fs.readFileSync("app.json", "utf8"));
+          config.expo.extra = { ...(config.expo.extra ?? {}), eas: { projectId: process.env.EAS_PROJECT_ID } };
+          fs.writeFileSync("app.json", `${JSON.stringify(config, null, 2)}\n`);
+          '
+
+      - name: Build on EAS
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+          PROFILE: ${{ inputs.profile }}
+        run: |
+          npx --yes eas-cli@latest build --platform ios --profile "$PROFILE" --non-interactive --wait --json > "$RUNNER_TEMP/build.json"
+          node -e '
+          const fs = require("node:fs");
+          const [build] = JSON.parse(fs.readFileSync(`${process.env.RUNNER_TEMP}/build.json`, "utf8"));
+          console.log(`build ${build.id}: ${build.status}`);
+          if (build.artifacts?.buildUrl) console.log(`artifact: ${build.artifacts.buildUrl}`);
+          process.exit(build.status === "FINISHED" ? 0 : 1);
+          '
+
+      - name: Submit to App Store Connect
+        if: ${{ inputs.submit }}
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: npx --yes eas-cli@latest submit --platform ios --profile production --latest --non-interactive
