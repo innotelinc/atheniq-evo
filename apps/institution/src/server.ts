@@ -20,6 +20,7 @@ import { isIP } from "node:net";
 import { Catalog, coerceGrading, coerceModules, type CourseInput } from "./catalog.ts";
 import { coerceDraft, generateDraft, suggestCode } from "./ai.ts";
 import { programBySlug } from "./content.ts";
+import { instituteRecord } from "./institute-api.ts";
 import { fetchLmsCatalog } from "./sync.ts";
 import { signInToClassroom, stageFrom, startClassroom } from "./classroom.ts";
 import {
@@ -138,11 +139,11 @@ function html(status: number, body: string, headers: Record<string, string> = {}
   };
 }
 
-function json(status: number, body: unknown): Reply {
+function json(status: number, body: unknown, headers: Record<string, string> = {}): Reply {
   return {
     status,
     body: JSON.stringify(body),
-    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
+    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...headers },
   };
 }
 
@@ -248,6 +249,16 @@ async function provisionMailbox(
 /* ------------------------------------------------------------------ routes */
 
 route("public", "GET", "/", ({ config }) => html(200, home(contextFor(config))));
+/**
+ * What the app reads. Public and cacheable because it is the site's own copy,
+ * never a learner record; the phone has no cookie for this host and needs none.
+ */
+route("public", "GET", "/api/v1/institute", () =>
+  json(200, { ok: true, data: instituteRecord() }, {
+    "cache-control": "public, max-age=300",
+    "access-control-allow-origin": "*",
+  }),
+);
 route("public", "GET", "/academics", ({ config, registry }) =>
   html(200, academics(contextFor(config), registry.courses().all())),
 );

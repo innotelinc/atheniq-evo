@@ -524,6 +524,33 @@ MFA for staff, and a documented retention schedule.
     by program, and award verification counts. No third-party tag without a
     consent decision.
 
+## The app reads the site
+
+The iOS app is a client of this service, not a second edition of it. Its
+learning surfaces — catalog, lessons, progress, certificates — come from the
+console's `/api/mobile/v1`. The institution itself — the intake that is open,
+the four programs with their fees, the commitments and the statistics — comes
+from
+
+    GET /api/v1/institute
+
+on the public host: `{ ok: true, data: { … } }`, `cache-control: public,
+max-age=300`, no cookie and no session. Every field is built from `content.ts`
+in this process, so a term that has closed on the site cannot read as open in
+the app, and the phone cannot claim a deadline the pages do not. The shape is
+the rendered set and nothing wider: faculty, the calendar rows and the long
+program prose stay on the pages that can show them, so adding a field to this
+record means teaching the app to draw it.
+
+The app asks `https://atheniq.institute` unless `EXPO_PUBLIC_SITE_URL` names
+another host. The route is registered on the public surface only: on the
+registrar host it answers with the same sign-in redirect as everything else.
+
+The app does not open on this tab. It opens on Courses, which the console
+serves, and the Institute tab is a read of a route that may not be deployed
+yet — if the record does not load, the tab says so and offers the way back to
+the catalog rather than leaving an empty first screen.
+
 ## Content is not configuration — except courses
 
 Programs, terms, faculty and the admissions calendar live in
