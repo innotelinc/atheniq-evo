@@ -10,7 +10,7 @@
  *
  * The shape is deliberately the rendered set and nothing wider — the brand, the
  * hero, the intake, the programs with their fees, the commitments, the
- * statistics and the six links the screen offers. Faculty, the calendar rows
+ * statistics and the three links the screen offers. Faculty, the calendar rows
  * and the long program prose stay on the page that can show them; adding a
  * field here means teaching the app to draw it.
  */
@@ -60,7 +60,6 @@ export function instituteRecord(now: Date = new Date()) {
     principles: PRINCIPLES,
     stats: STATS,
     links: {
-      site: "/",
       admissions: "/admissions",
       apply: "/admissions/apply",
       verify: "/verify",

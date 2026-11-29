@@ -106,7 +106,7 @@ test("the record is the rendered set and nothing wider", () => {
     "programs",
     "stats",
   ]);
-  assert.deepEqual(Object.keys(record.links).sort(), ["admissions", "apply", "site", "verify"]);
+  assert.deepEqual(Object.keys(record.links).sort(), ["admissions", "apply", "verify"]);
   assert.deepEqual(Object.keys(record.programs[0] ?? {}).sort(), [
     "credential",
     "credits",

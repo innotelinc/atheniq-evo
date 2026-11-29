@@ -308,7 +308,7 @@ index f5eec88..fbd02c0 100644
          "foregroundImage": "./assets/images/android-icon-foreground.png",
 diff --git b/mobile/lib/institute.ts b/mobile/lib/institute.ts
 new file mode 100644
-index 0000000..7936980
+index 0000000..1c4e7a1
 --- /dev/null
 +++ b/mobile/lib/institute.ts
 @@ -0,0 +1,94 @@
@@ -365,7 +365,7 @@ index 0000000..7936980
 +  programs: InstituteProgram[];
 +  principles: { title: string; body: string }[];
 +  stats: { value: string; label: string }[];
-+  links: { site: string; admissions: string; apply: string; verify: string };
++  links: { admissions: string; apply: string; verify: string };
 +}
 +
 +export async function institute(): Promise<InstituteRecord> {
