@@ -1,7 +1,8 @@
 # Deploying the institution on Coolify
 
 This resource deploys the institution service: the public site and student portal
-at `atheniq.innotel.site`, and the institution's registrar panel at
+at `atheniq.institute` (since 29 Nov 2026), also reachable at
+`atheniq.innotel.site`, and the institution's registrar panel at
 `registrar.innotel.site` — applications, admission, account issuance and the
 student roster — from one container and one registry volume.
 
@@ -71,7 +72,8 @@ existing project, resource and matching env var are left alone.
 destination, but i3's Docker 29 session dies at `exporting layers`
 (`deploy/signara/README.md`), so the build runs on i2 (42 GB free, Docker
 29.10.0). Ingress is the NPM edge, not Coolify's proxy: the container publishes
-host port `8098` and NPM proxy host **412** forwards both names to it.
+host port `8098`, and NPM proxy hosts **412** (the two `innotel.site` names) and
+**206** (`atheniq.institute`, `www.atheniq.institute`) forward to it.
 
 ## 1. Create the resource
 
@@ -102,6 +104,8 @@ Mark the secrets as secrets in Coolify.
 | `STALWART_QUOTA_BYTES` | `0` or a byte count | `0` means no per-mailbox quota. |
 | `CONSOLE_BASE_URL` | leave empty | The console is not published by this resource. |
 | `CREDENTIAL_VERIFY_URL` | empty or the Signara verify URL | Optional. |
+| `INSTITUTION_ORIGIN` | `https://atheniq.institute` | The public host, and what the site prints in its own links. Set by the deploy script. |
+| `REGISTRAR_ORIGIN` | `https://registrar.innotel.site` | Must be a different hostname from `INSTITUTION_ORIGIN`. Set by the deploy script. |
 
 Generate the registrar hash locally, in the repository root:
 
@@ -120,25 +124,39 @@ should fail at startup, not after an admission.
 
 Coolify's Traefik proxy is **not** in the request path. The `institution`
 service publishes host port `8098` (see `docker-compose.coolify.yml`), and the
-NPM edge (`192.168.1.71`, the "cerulean" instance) owns both hostnames:
+NPM edge (`192.168.1.71`, the "cerulean" instance) owns every hostname:
 
 ```
+proxy host 206
+  atheniq.institute       -> http://192.168.1.52:8098
+  www.atheniq.institute   -> http://192.168.1.52:8098
+  certificate npm-98 (custom, covers both), SSL forced
+
 proxy host 412
   atheniq.innotel.site    -> http://192.168.1.52:8098
   registrar.innotel.site  -> http://192.168.1.52:8098
   certificate 186 (*.innotel.site), SSL forced
 ```
 
-Keep the Coolify **Domains** tab entries for these two names as documentation
-(Coolify still generates Traefik labels), but nothing listens on them: the
-`coolify-proxy` container on i2 is stopped and its restart policy is `no`. All
-ingress to this host goes through NPM to published container ports.
+Until 29 Nov 2026 proxy host 206 forwarded `atheniq.institute` to
+`192.168.1.59:8085`, a static marketing page from another repository, whose
+every service path answered `404` while its homepage answered `200`. The switch
+to this container was made through the NPM API. The pre-change proxy-host record
+is on the proxy host at `/root/atheniq-206-20261129T022950.json`; restoring the
+marketing page is that record PUT back with `forward_host` `192.168.1.59` and
+`forward_port` `8085` (`id`, `created_on`, `modified_on` and `owner_user_id` are
+read-only and have to be dropped from the payload).
+
+Keep the Coolify **Domains** tab entries as documentation (Coolify still
+generates Traefik labels), but nothing listens on them: the `coolify-proxy`
+container on i2 is stopped and its restart policy is `no`. All ingress to this
+host goes through NPM to published container ports.
 
 The service reads `X-Forwarded-Host` because `TRUST_PROXY=true`; NPM sets it, so
-the hostname still chooses the surface. Both names reach the same container but
+the hostname still chooses the surface. Every name reaches the same container but
 they do not serve the same pages: `registrar.innotel.site` answers with the
 registrar sign-in and, once signed in, the registrar panel. It never serves the
-public site, and the public host never serves the panel.
+public site, and the public names never serve the panel.
 
 Do not point any domain at port 3100 from this resource; there is no service
 listening there.
@@ -158,6 +176,11 @@ listening there.
 3. Verify externally:
 
 ```bash
+curl -fsS https://atheniq.institute/health
+curl -fsS -o /dev/null -w '%{http_code}\n' https://atheniq.institute/
+curl -fsS -o /dev/null -w '%{http_code}\n' https://atheniq.institute/admissions
+curl -sS -o /dev/null -w 'record %{http_code} %{content_type}\n' https://atheniq.institute/api/v1/institute
+curl -sSI https://atheniq.institute/api/v1/institute | grep -i 'cache-control'
 curl -fsS https://atheniq.innotel.site/health
 curl -fsS -o /dev/null -w '%{http_code}\n' https://atheniq.innotel.site/
 curl -fsS -o /dev/null -w '%{http_code}\n' https://registrar.innotel.site/
@@ -234,13 +257,28 @@ Deployed 25 Nov 2026 from `scripts/coolify-deploy.mjs` against the panel at
   finished. Create a fresh token in §0 before running the script again; a
   revoked token answers `401` and the script stops at its health check.
 
+**29 Nov 2026:** the resource was rebuilt from `main` and `INSTITUTION_ORIGIN`
+moved from `https://atheniq.innotel.site` to `https://atheniq.institute`; proxy
+host 206 was then repointed from the static marketing page (`192.168.1.59:8085`)
+to this container (`192.168.1.52:8098`). Both deployments finished with the
+application `running:healthy`. Verified from outside: `/api/v1/institute` answers
+`200 application/json` with `cache-control: public, max-age=300` and
+`access-control-allow-origin: *`; `/`, `/admissions`, `/admissions/apply`,
+`/verify` and the four `/academics/<slug>` pages answer `200`; a POST to
+`/admissions/apply` carrying `Origin: https://atheniq.institute` returns a
+validation `422` rather than a `403`, so the host passes the origin check, and
+the registrar's own password signs in with `303` and a staff cookie. The
+pre-change proxy-host record stays at `/root/atheniq-206-20261129T022950.json`.
+
 Check it from outside:
 
 ```bash
+curl -fsS https://atheniq.institute/health
+curl -sS -o /dev/null -w 'record %{http_code}\n' https://atheniq.institute/api/v1/institute
 curl -fsS https://atheniq.innotel.site/health
 curl -fsS -o /dev/null -w '%{http_code}\n' https://registrar.innotel.site/
 ```
 
-The registrar sign-in, an admission and the resulting mailbox have not been
-exercised yet; those are steps 4 of §4, and they need the registrar password or
-hash that is set in the resource's environment.
+An admission and the resulting mailbox have not been exercised yet; those are
+steps 4 of §4, and they need the registrar password or hash that is set in the
+resource's environment.
