@@ -3,9 +3,13 @@
 This is the change that puts the institution on the registrar hostname, gives
 OpenMAIC a hostname the registrar may frame, and moves the Next.js console off
 that hostname. Every command below is written to be run once you hold DNS and
-edge access. **None of it has been run against the public hosts** — the iframe
-was proven locally over a same-site pair, and that proof is repeated here for the
-real names.
+edge access. **None of the registrar or classroom steps has been run against the
+public hosts** — the iframe was proven locally over a same-site pair, and that
+proof is repeated here for the real names.
+
+The student-facing host is a different story: `atheniq.institute` was switched to
+the institution on 29 Nov 2026. That switch is part of the starting state
+recorded below, not a step.
 
 ## What is true today
 
@@ -13,27 +17,49 @@ Checked from outside; none of it is a plan, it is the starting state.
 
 | Name | Resolves to | Answers today |
 | --- | --- | --- |
-| `registrar.atheniq.institute` | `73.68.203.71` (edge) | the Next.js console on `192.168.1.17:3100`, behind Authentik forward auth |
+| `atheniq.institute`, `www.atheniq.institute` | `73.68.203.71` (edge) → NPM proxy host 206 → `192.168.1.52:8098` | the institution: the public site, the portal and `/api/v1/institute` (Coolify resource `atheniq` on i2) |
+| `registrar.atheniq.institute` | `73.68.203.71` (edge) → NPM proxy host 331 → `192.168.1.59:8091` | not this service: Authentik answers first (`client_id=classroom`) |
 | `classroom.atheniq.institute` | `73.68.203.71` | nothing: the TLS handshake fails with `alert 112` (`unrecognized name`) — no vhost, no certificate |
 | `bridge.atheniq.institute` | does not exist | — and it must stay that way; the bridge is internal |
 | `console.atheniq.institute` | does not exist | — the console's new home |
 | `class.atheniq.courses` | a different install | OpenMAIC behind Authentik. A different registrable domain, so a registrar cookie cannot reach it |
 
-The target:
+The institution's environment names the public host: `INSTITUTION_ORIGIN` is
+`https://atheniq.institute` and `REGISTRAR_ORIGIN` is
+`https://registrar.innotel.site`, set on the Coolify resource `atheniq` and
+mirrored in the gitignored `deploy/coolify/.env.coolify`. `INSTITUTION_ORIGIN`
+is what the site prints in its own links, so it moves with the hostname.
+
+The pre-change edge for `atheniq.institute` is kept on the proxy host
+(`192.168.1.71`) as `/root/atheniq-206-20261129T022950.json`; PUTting it back
+with `forward_host` `192.168.1.59` and `forward_port` `8085` restores the static
+marketing page at that name.
+
+One target for the institution: **i2, `192.168.1.52:8098`** — the Coolify
+resource `atheniq`, the same container that already answers `atheniq.institute`
+through NPM proxy host 206.
 
 | Name | Edge → origin | Serves |
 | --- | --- | --- |
-| `registrar.atheniq.institute` | i3 `192.168.1.53:8081` | the institution (container port 8080) |
-| `classroom.atheniq.institute` | i3 `192.168.1.53:3001` | OpenMAIC (container port 3000) |
+| `registrar.atheniq.institute` | i2 `192.168.1.52:8098` | the institution: the container that already answers `atheniq.institute` |
+| `classroom.atheniq.institute` | i3 `192.168.1.53:3001` | OpenMAIC (container port 3000), which only the i3 stack runs |
 | `console.atheniq.institute` | wherever the console runs today (`192.168.1.17:3100`, or i3 `:3100`) | the Next.js console: awards, degree plans, mobile API |
 
-Host ports `8081` and `3001` rather than `8080` and `3000` because i3 already
-answers on 8080 and Signara's web container binds loopback `:3000` on that host.
-Check before you start, and change the numbers below if yours differ:
+The two deployments, and which steps belong to which:
 
-```bash
-ss -ltnp | grep -E ':(8080|8081|3000|3001|3100) '
-```
+- **i2, in use.** Coolify builds `docker-compose.coolify.yml`: the `institution`
+  service and the one-shot `data-init`. It publishes host port `8098`, and a
+  change is `node scripts/coolify-deploy.mjs` from this repository — no checkout
+  and no `docker compose` on the host. There is no bridge, OpenMAIC or console in
+  that resource, so §6 and the console in §5 do not run against it.
+- **i3, the alternative.** `192.168.1.53` runs the full Compose stack from
+  `/srv/atheniq-evo` and publishes the institution on host port `8081`, OpenMAIC
+  on `3001` — those ports rather than `8080`/`3000` because i3 already answers on
+  8080 and Signara's web container binds loopback `:3000` there. Nothing forwards
+  to it today, and `:8081` is currently held by an unrelated container, so check
+  `docker ps` before treating that port as this service's. Where a step below
+  says `docker compose`, the bridge or `127.0.0.1:8081`, it means this stack, and
+  `8081` replaces `8098` as the edge target.
 
 ## Why the order matters
 
@@ -64,8 +90,11 @@ CONSOLE_PORT=3100
 ```
 
 **The institution's own values.** These are the production values for the three
-`.atheniq.institute` names; `deploy/coolify/README.md`'s `innotel.site` pair is a
-different deployment and is not this one.
+`.atheniq.institute` names. The deployment answering `atheniq.institute` today is
+the Coolify resource in `deploy/coolify/README.md`: its `INSTITUTION_ORIGIN` is
+already `https://atheniq.institute`, while its registrar stays on
+`https://registrar.innotel.site`. The block below is what the registrar cutover
+changes.
 
 ```dotenv
 INSTITUTION_ORIGIN="https://atheniq.institute"
@@ -119,7 +148,18 @@ Under the default reference a plain `up` pulls first and would replace that
 local build with the published one. The console is always built here:
 `docker compose build console`.
 
-## 1. Bring the stack up, before any edge change
+## 1. Bring the target up, before any edge change
+
+On i2 there is nothing to start by hand: Coolify builds the resource from `main`,
+and its healthcheck does the rest.
+
+```bash
+node scripts/coolify-deploy.mjs                                        # build + restart on i2
+curl -fsS https://atheniq.institute/health                             # the live public surface
+curl -fsS -H 'Host: registrar.atheniq.institute' http://192.168.1.52:8098/health
+```
+
+On the i3 alternative, the stack replaces those three commands:
 
 ```bash
 cd /srv/atheniq-evo            # wherever the repository lives on i3
@@ -183,8 +223,8 @@ push lands. Docker Hub publishing reads the `DOCKERHUB_USERNAME` and
 `DOCKERHUB_TOKEN` repository secrets; with them unset the run warns and pushes
 to GHCR only.
 
-Prove each surface by hostname against loopback — this is the check that matters
-before a proxy can confuse you:
+On the i3 stack, prove each surface by hostname against loopback — this is the
+check that matters before a proxy can confuse you:
 
 ```bash
 curl -fsS http://127.0.0.1:8081/health
@@ -236,8 +276,9 @@ the outer layer will answer with the same `unrecognized name`.
 
 For each name:
 
-- **Forward** to i3's LAN address, port `8081` (institution) or `3001` (OpenMAIC).
-  Not `localhost`, not the container name.
+- **Forward** the institution to `192.168.1.52:8098` (i2); on the i3 alternative
+  it is `192.168.1.53:8081`. OpenMAIC is `192.168.1.53:3001` either way. Not
+  `localhost`, not the container name.
 - **Preserve `Host`** — `proxy_set_header Host $host`. The institution refuses to
   guess its surface from anything else.
 - **TLS**: a certificate covering the name. Let's Encrypt HTTP-01 needs port 80 of
@@ -297,13 +338,14 @@ curl -sI https://classroom.atheniq.institute/ | grep -i 'content-security-policy
 *Proves it:* `/health` is `200`, `/` is `303` to `/signin` (a signed-out
 registrar), `/signin` renders the institution's own form — not Authentik — and
 the classroom host answers with its CSP named above. A `502` here is the edge
-pointing at the wrong i3 port; a `404` on `/signin` is the edge pointing at
-something that is not the institution.
+pointing at the wrong origin port (`8098` on i2, `8081` on i3); a `404` on
+`/signin` is the edge pointing at something that is not the institution.
 
 ## 5. Now the console
 
-Only now is it safe to run an image with patch 0002 on any host whose `/courses`
-would land back on itself.
+The console is not part of the i2 resource, so this step runs on the i3 stack or
+wherever the console is deployed. Only now is it safe to run an image with patch
+0002 on any host whose `/courses` would land back on itself.
 
 ```bash
 INSTITUTION_CONSOLE_URL=https://registrar.atheniq.institute \
@@ -330,6 +372,9 @@ predates the path translation. A second `308` when you follow the first one mean
 the registrar host is still the console: stop, the loop is live.
 
 ## 6. The classroom proof, on the real hosts
+
+This section needs the i3 stack: the i2 resource runs the institution and nothing
+else, so it has no bridge to mint a classroom token with.
 
 **In a browser, signed in as the registrar.** This is the proof the whole cutover
 exists for:
@@ -410,15 +455,21 @@ that both are `https`.
 
 The edge is the switch, and the old console is still running:
 
-1. Point `registrar.atheniq.institute` back at `192.168.1.17:3100` and re-add its
-   Authentik forward auth if you removed it. The institution keeps answering on
-   its i3 port; only the public name moves.
+1. Point `registrar.atheniq.institute` back at its pre-cutover origin,
+   `192.168.1.59:8091` (NPM proxy host 331), and re-add its Authentik forward auth
+   if you removed it. The institution keeps answering on `192.168.1.52:8098`;
+   only the public name moves.
 2. `classroom.atheniq.institute` can be left published — it harms nothing while
    the registrar does not frame it — or its vhost removed.
 3. The console's `/courses` will still `308` to the institution. That is a working
    redirect while the institution is up, not a loop: the loop only exists when the
    registrar host points at the console. If you need the old catalog pages back,
    redeploy the console image built before patch 0002.
+
+`atheniq.institute` is its own switch. Its pre-change proxy-host record is on the
+edge at `/root/atheniq-206-20261129T022950.json` (forward `192.168.1.59:8085`);
+PUT it back to restore the static marketing page. Nothing else here depends on
+it.
 
 Nothing in this cutover migrates data. `institution-data` is a fresh volume: the
 catalog it serves after step 1 is the seed in `content.ts` until a registrar edits
@@ -429,7 +480,8 @@ it, so take the chance to confirm the seed is what you want on the record.
 - The bridge, the LMS and Signara keep their own deployment stories
   (`docs/runbook.md`, `deploy/signara/README.md`). Only the registrar and
   classroom names move here.
-- No student-facing host changes. `atheniq.institute` and the portal are already
-  served by this service.
+- Student-facing hosts. `atheniq.institute` and its portal already answer from
+  this service (NPM proxy host 206 → `192.168.1.52:8098`) since 29 Nov 2026, so
+  this cutover leaves them alone.
 - The mobile app build described in step 0 is a prerequisite, not part of this
   runbook: an app release cannot be rolled back by an edge change.

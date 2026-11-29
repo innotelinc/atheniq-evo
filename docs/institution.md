@@ -5,12 +5,32 @@ describes the institution surfaces added in `apps/institution`, how they relate
 to the console, the bridge and the LMS, and what a real institution still needs
 before it should put its name on a degree.
 
-The short version: **one service, two hostnames.**
+The short version: **one service, one container, several hostnames.**
 
-| Host | Surface | Who it is for |
-| --- | --- | --- |
-| `atheniq.institute` | public site, admissions, student portal | prospective students, applicants, enrolled students |
-| `registrar.atheniq.institute` | console: applications, account issuance, roster, course catalog | the registrar and admissions staff |
+On 29 Nov 2026 the container runs as the Coolify resource `atheniq`
+(`xw65pbpnsz7vlw2uhf0hbnpv`) on i2 (`192.168.1.52`), publishing host port `8098`.
+The NPM edge on `192.168.1.71` is the only ingress and preserves `Host`; the
+service chooses its surface from that name.
+
+| Host | NPM proxy host | Forwards to | Surface |
+| --- | --- | --- | --- |
+| `atheniq.institute`, `www.atheniq.institute` | 206 | `192.168.1.52:8098` | public site, admissions, student portal |
+| `atheniq.innotel.site`, `registrar.innotel.site` | 412 | `192.168.1.52:8098` | the same container: public site and the registrar console |
+| `registrar.atheniq.institute` | 331 | `192.168.1.59:8091`, behind Authentik | not this service yet; the cutover in `docs/cutover.md` has not been run |
+
+`INSTITUTION_ORIGIN` on the resource is `https://atheniq.institute` — the name
+the site prints in its own links — and `REGISTRAR_ORIGIN` is
+`https://registrar.innotel.site`. Both live in the gitignored
+`deploy/coolify/.env.coolify` and are applied by
+`node scripts/coolify-deploy.mjs`; a hostname change is an environment change and
+a deploy, never an image edit.
+
+Until 29 Nov 2026, proxy host 206 sent `atheniq.institute` to
+`192.168.1.59:8085`, a static marketing page from a different repository. That
+target still answers there, and the edge keeps the pre-change proxy-host record
+as `/root/atheniq-206-20261129T022950.json` on `192.168.1.71`: PUT that record
+back with `forward_host` `192.168.1.59` and `forward_port` `8085` to restore the
+marketing page.
 
 **One console.** This is the staff console, and it owns the catalog. The Next.js
 console in `upstream/atheniq-console` keeps awards, degree plans and the service
@@ -294,14 +314,23 @@ The migration path is a relational store behind the same `Registry` methods
 
 ## Deployment and the edge
 
-The Compose service is `institution` (port 8080, volume `institution-data`). The
-edge must:
+The Compose service is `institution` (port 8080, volume `institution-data`),
+published on i2 as host port `8098`. The edge must:
 
-- terminate TLS for both names,
-- **preserve `Host`** (the service routes on it), and
-- forward to the same upstream for both.
+- terminate TLS for every name,
+- **preserve `Host`** (the service routes on it),
+- forward the public names to the same upstream, and
+- leave `registrar.atheniq.institute` where it is until the cutover runs.
 
-Caddy:
+What runs today is NPM (`cerulean-npm` on `192.168.1.71`, ports 80/81/443): proxy
+host 206 answers `atheniq.institute` and `www.atheniq.institute`, proxy host 412
+answers `atheniq.innotel.site` and `registrar.innotel.site`, and both forward to
+`192.168.1.52:8098` with `proxy_set_header Host $host`. Host 206 uses the custom
+certificate `npm-98` and forces SSL. i3's `192.168.1.53:8081` is **not** this
+service — an unrelated container holds that port — so nothing should forward
+there for these names.
+
+If the estate moves to Caddy, the same rules look like this:
 
 ```caddyfile
 www.atheniq.institute {
