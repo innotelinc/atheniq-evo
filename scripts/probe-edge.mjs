@@ -130,6 +130,32 @@ export function classify({ status, location = '', contentType = '', body = '' })
   return { gate: 'app', evidence: 'the route answered' };
 }
 
+/** The statuses a probe's own route may answer for a GET. */
+export function expectedStatuses(probe) {
+  if (Array.isArray(probe.expect)) return probe.expect;
+  return probe.expect ? [probe.expect] : [];
+}
+
+/**
+ * The verdict for one probe: did a path that must reach the console actually
+ * reach it, and answer as itself?
+ *
+ *   ok          an open path reached the route and gave an expected status, or
+ *               the gated control was stopped by a gate
+ *   GATED       an open path was stopped short of the route
+ *   UNEXPECTED  it reached the route, but the route answered another status
+ *   NO GATE     the control reached the app too, so nothing is gating this host
+ *
+ * Exported so all four outcomes are pinned without a network round.
+ */
+export function verdictFor(probe, { gate, status }) {
+  if (probe.role === 'gated') return gate === 'app' ? 'NO GATE' : 'ok';
+  if (gate !== 'app') return 'GATED';
+  const expected = expectedStatuses(probe);
+  if (expected.length > 0 && !expected.includes(status)) return 'UNEXPECTED';
+  return 'ok';
+}
+
 /** The mobile client, which is both the caller and the source of the host. */
 const MOBILE_CLIENT = fileURLToPath(
   new URL('../upstream/atheniq-console/mobile/lib/api.ts', import.meta.url),
@@ -256,17 +282,8 @@ export async function main({ argv = process.argv, env = process.env, appBase = m
   for (const probe of probes) {
     const response = await request(base, probe);
     const { gate, evidence } = classify(response);
-    const expected = Array.isArray(probe.expect) ? probe.expect : probe.expect ? [probe.expect] : [];
-    let verdict;
-    if (probe.role === 'gated') {
-      verdict = gate === 'app' ? 'NO GATE' : 'ok';
-    } else if (gate !== 'app') {
-      verdict = 'GATED';
-    } else if (expected.length > 0 && !expected.includes(response.status)) {
-      verdict = 'UNEXPECTED';
-    } else {
-      verdict = 'ok';
-    }
+    const expected = expectedStatuses(probe);
+    const verdict = verdictFor(probe, { gate, status: response.status });
     rows.push({ probe, response, gate, evidence, verdict });
     console.log(
       `  ${probe.path.padEnd(width)} ${String(response.status || '---').padStart(3)}  ` +

@@ -11,7 +11,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, it } from "node:test";
-import { appBaseFrom, classify, main, mobileBase, resolveBase } from "./probe-edge.mjs";
+import { appBaseFrom, classify, main, mobileBase, resolveBase, verdictFor } from "./probe-edge.mjs";
 
 /** What `mobile/lib/api.ts` compiles in, in miniature. */
 const CLIENT = [
@@ -239,6 +239,48 @@ describe("which gate answered", () => {
   });
 });
 
+/** A probe as the run builds one, so a row reads like the output it explains. */
+const open = (path, expect) => ({ path, role: "open", expect });
+const control = { path: "/api/credentials", role: "gated" };
+
+/**
+ * One row per verdict, from the gate and status that produce it. The verdict is
+ * what the operator reads, and GATED versus UNEXPECTED is the difference
+ * between "fix the edge" and "fix the route".
+ */
+const VERDICTS = [
+  { name: "Authentik", probe: open("/api/mobile/v1/me", 401), gate: "authentik", status: 302, verdict: "GATED" },
+  { name: "the proxy", probe: open("/api/mobile/v1/me", 401), gate: "edge", status: 404, verdict: "GATED" },
+  { name: "the console middleware", probe: open("/api/mobile/v1/me", 401), gate: "console-middleware", status: 401, verdict: "GATED" },
+  { name: "nothing answering at all", probe: open("/api/mobile/v1/me", 401), gate: "none", status: 0, verdict: "GATED" },
+  { name: "the route's own 401", probe: open("/api/mobile/v1/me", 401), gate: "app", status: 401, verdict: "ok" },
+  { name: "a POST-only route's 405", probe: open("/api/mobile/v1/auth/login", 405), gate: "app", status: 405, verdict: "ok" },
+  { name: "another status from the route", probe: open("/api/mobile/v1/me", 401), gate: "app", status: 500, verdict: "UNEXPECTED" },
+  { name: "a route that may answer either way", probe: open("/api/health/digest", [200, 403]), gate: "app", status: 403, verdict: "ok" },
+  { name: "a status outside that pair", probe: open("/api/health/digest", [200, 403]), gate: "app", status: 404, verdict: "UNEXPECTED" },
+  { name: "a route with no stated status", probe: open("/api/custom"), gate: "app", status: 418, verdict: "ok" },
+  { name: "the control behind Authentik", probe: control, gate: "authentik", status: 302, verdict: "ok" },
+  { name: "the control behind the middleware", probe: control, gate: "console-middleware", status: 401, verdict: "ok" },
+  { name: "the control reaching the app", probe: control, gate: "app", status: 200, verdict: "NO GATE" },
+];
+
+describe("the verdict for one path", () => {
+  for (const { name, probe, gate, status, verdict } of VERDICTS) {
+    it(`${verdict}: ${name}`, () => {
+      assert.equal(verdictFor(probe, { gate, status }), verdict);
+    });
+  }
+
+  it("covers every verdict the run can print", () => {
+    assert.deepEqual([...new Set(VERDICTS.map((row) => row.verdict))].sort(), [
+      "GATED",
+      "NO GATE",
+      "UNEXPECTED",
+      "ok",
+    ]);
+  });
+});
+
 describe("refusing to guess", () => {
   it("has no host when nothing names one", () => {
     assert.deepEqual(resolveBase({ argv: ["node", "probe-edge.mjs"], env: {}, appBase: "" }), {
@@ -257,5 +299,90 @@ describe("refusing to guess", () => {
       console.error = write;
     }
     assert.match(errors.join("\n"), /Refusing to guess a host/);
+  });
+});
+
+/** Answer every probe from a table, so a whole run can be checked offline. */
+function stubFetch(routes) {
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    const answer = routes[new URL(url).pathname] ?? { status: 500 };
+    return new Response(answer.body ?? "", { status: answer.status, headers: answer.headers ?? {} });
+  };
+  return () => {
+    globalThis.fetch = real;
+  };
+}
+
+/** Run the real `main()` against stubbed responses: its exit status and output. */
+async function runProbe(routes) {
+  const out = [];
+  const err = [];
+  const warn = [];
+  const sinks = [console.log, console.error, console.warn];
+  console.log = (...args) => out.push(args.join(" "));
+  console.error = (...args) => err.push(args.join(" "));
+  console.warn = (...args) => warn.push(args.join(" "));
+  const restore = stubFetch(routes);
+  try {
+    const code = await main({
+      argv: ["node", "probe-edge.mjs", "--base", "https://probe.example"],
+      env: {},
+      appBase: "",
+    });
+    return { code, out: out.join("\n"), err: err.join("\n"), warn: warn.join("\n") };
+  } finally {
+    restore();
+    [console.log, console.error, console.warn] = sinks;
+  }
+}
+
+/** The Authentik redirect the public host answered on 28 Nov 2026. */
+const IDP = "https://auth.innotel.us/application/o/authorize/?client_id=classroom";
+
+/** A host where every path reached the console, and the control was gated. */
+const HEALTHY = {
+  "/api/health/digest": { status: 200, body: '{"ok":true}' },
+  "/api/mobile/v1": { status: 200, body: '{"ok":true}' },
+  "/api/mobile/v1/auth/login": { status: 405 },
+  "/api/mobile/v1/me": { status: 401, body: '{"ok":false,"error":"Unauthorized"}' },
+  "/api/internal/revenuecat/webhook": { status: 405 },
+  "/api/credentials": { status: 401, body: '{"ok":false,"error":"Sign in to use the console."}' },
+};
+
+const withRoutes = (overrides) => ({ ...HEALTHY, ...overrides });
+
+describe("running it", () => {
+  it("reports GATED and exits 1 when a gate stops the open paths", async () => {
+    const gated = Object.fromEntries(
+      Object.keys(HEALTHY).map((path) => [path, { status: 302, headers: { location: IDP } }]),
+    );
+    const { code, out, err } = await runProbe(gated);
+    assert.equal(code, 1);
+    assert.match(out, /GATED/);
+    assert.match(err, /authentik/);
+    assert.match(err, /did not pass/);
+  });
+
+  it("names UNEXPECTED and exits 1 when a route answers another status", async () => {
+    const { code, out } = await runProbe(withRoutes({ "/api/mobile/v1/auth/login": { status: 200 } }));
+    assert.equal(code, 1);
+    assert.match(out, /UNEXPECTED/);
+  });
+
+  it("passes the control only when a gate actually stopped it", async () => {
+    const { code, out, err, warn } = await runProbe(HEALTHY);
+    assert.equal(code, 0);
+    assert.match(out, /\/api\/credentials\s+401\s+console-middleware\s+ok/);
+    assert.doesNotMatch(`${err}\n${warn}`, /no gate is active/);
+  });
+
+  it("warns instead of passing when the control reaches the app too", async () => {
+    const { code, out, warn } = await runProbe(
+      withRoutes({ "/api/credentials": { status: 200, body: '{"ok":true}' } }),
+    );
+    assert.equal(code, 0);
+    assert.match(out, /NO GATE/);
+    assert.match(warn, /no gate is active/);
   });
 });
