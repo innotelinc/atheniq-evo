@@ -92,8 +92,8 @@ if (INIT) {
     COOLIFY_GIT_REPOSITORY: seed.COOLIFY_GIT_REPOSITORY || 'https://github.com/innotelinc/atheniq-evo.git',
     COOLIFY_GIT_BRANCH: seed.COOLIFY_GIT_BRANCH || 'main',
     COOLIFY_COMPOSE_LOCATION: seed.COOLIFY_COMPOSE_LOCATION || '/docker-compose.coolify.yml',
-    INSTITUTION_ORIGIN: 'https://atheniq.innotel.site',
-    REGISTRAR_ORIGIN: 'https://registrar.innotel.site',
+    INSTITUTION_ORIGIN: 'https://atheniq.institute',
+    REGISTRAR_ORIGIN: 'https://registrar.atheniq.institute',
     SESSION_SECRET: randomBytes(32).toString('hex'),
     REGISTRAR_EMAIL: 'registrar@atheniq.institute',
     REGISTRAR_PASSWORD: password(),
@@ -117,8 +117,17 @@ const token = env.COOLIFY_TOKEN || '';
 const projectName = env.COOLIFY_PROJECT || 'atheniq';
 const serverName = env.COOLIFY_SERVER || 'i2-local';
 const appName = 'atheniq';
-const domains = [(env.INSTITUTION_ORIGIN || 'https://atheniq.innotel.site'),
-  (env.REGISTRAR_ORIGIN || 'https://registrar.innotel.site')];
+// The public host moved from atheniq.innotel.site to atheniq.institute, but the
+// old name still answers through NPM proxy host 412. Coolify's own proxy is off,
+// so this list is the only record of what the edge forwards: keep the old name
+// rather than letting each run drop it. The registrar is a host of its own, one
+// level under the public one.
+const LEGACY_PUBLIC_DOMAIN = 'https://atheniq.innotel.site';
+const domains = [...new Set([
+  env.INSTITUTION_ORIGIN || 'https://atheniq.institute',
+  env.REGISTRAR_ORIGIN || 'https://registrar.atheniq.institute',
+  LEGACY_PUBLIC_DOMAIN,
+])];
 
 if (!base) {
   console.error('coolify-deploy: COOLIFY_BASE_URL is empty. Run --init, or set it in .env.coolify.');
@@ -311,7 +320,7 @@ for (const [key, value] of wanted) {
   console.log(`  ${key}: set`);
 }
 
-// ── 6. both hostnames on the one container ─────────────────────────────────
+// ── 6. every hostname on the one container ─────────────────────────────────
 step(`Domains → ${domains.join(', ')}`);
 // A compose application carries its domains per service, as one comma-separated
 // string; the service name has to match docker-compose.coolify.yml's.
