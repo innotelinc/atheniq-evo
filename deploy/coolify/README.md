@@ -2,7 +2,8 @@
 
 This resource deploys the institution service: the public site and student portal
 at `atheniq.institute` (since 29 Nov 2026), also reachable at
-`atheniq.innotel.site`, and the institution's registrar panel at
+`atheniq.innotel.site` through NPM proxy host 412, and the institution's
+registrar panel at
 `registrar.innotel.site` — applications, admission, account issuance and the
 student roster — from one container and one registry volume.
 
@@ -147,10 +148,16 @@ marketing page is that record PUT back with `forward_host` `192.168.1.59` and
 `forward_port` `8085` (`id`, `created_on`, `modified_on` and `owner_user_id` are
 read-only and have to be dropped from the payload).
 
-Keep the Coolify **Domains** tab entries as documentation (Coolify still
-generates Traefik labels), but nothing listens on them: the `coolify-proxy`
-container on i2 is stopped and its restart policy is `no`. All ingress to this
-host goes through NPM to published container ports.
+The Coolify **Domains** tab holds `atheniq.institute` and
+`registrar.innotel.site` only — not `atheniq.innotel.site`, which was dropped on
+29 Nov 2026 when `INSTITUTION_ORIGIN` moved. The deploy script derives that list
+from exactly those two origins, so every run rewrites it, and a third hostname
+has to be re-added in the UI afterwards. Nothing listens on the entries anyway:
+the `coolify-proxy` container on i2 is stopped and its restart policy is `no`,
+so the Domains tab is documentation, and `atheniq.innotel.site` keeps answering
+because NPM proxy host 412 forwards it. Enabling that proxy would make the
+missing entry real, so add `https://atheniq.innotel.site` there first if it is
+ever turned back on.
 
 The service reads `X-Forwarded-Host` because `TRUST_PROXY=true`; NPM sets it, so
 the hostname still chooses the surface. Every name reaches the same container but
@@ -269,6 +276,10 @@ application `running:healthy`. Verified from outside: `/api/v1/institute` answer
 validation `422` rather than a `403`, so the host passes the origin check, and
 the registrar's own password signs in with `303` and a staff cookie. The
 pre-change proxy-host record stays at `/root/atheniq-206-20261129T022950.json`.
+The resource's own Domains tab ended up as `https://atheniq.institute` plus
+`https://registrar.innotel.site`, the two values the script sends, so the
+`innotel.site` public name is no longer listed there and is served by NPM 412
+alone.
 
 Check it from outside:
 
