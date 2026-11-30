@@ -1,0 +1,4 @@
+# Diffs are applied byte-for-byte: `git apply` compares context exactly.
+# Git for Windows' default core.autocrlf=true rewrites them to CRLF at
+# checkout, and then no hunk matches the LF working trees bootstrap.sh fetches.
+*.patch -text
