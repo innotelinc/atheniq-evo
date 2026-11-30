@@ -80,11 +80,11 @@ patch_one() {
 
   for patch in "${patches[@]}"; do
     local target="upstream/$name"
-    if git -C "$target" apply --reverse --check "$patch" >/dev/null 2>&1; then
+    if git -C "$target" apply --reverse --check "$ROOT/$patch" >/dev/null 2>&1; then
       echo "  $name: $(basename "$patch") already applied"
       continue
     fi
-    if ! git -C "$target" apply --check "$patch" >/dev/null 2>&1; then
+    if ! git -C "$target" apply --check "$ROOT/$patch" >/dev/null 2>&1; then
       echo "  $name: $(basename "$patch") does NOT apply — the upstream commit moved" >&2
       return 1
     fi
@@ -92,7 +92,7 @@ patch_one() {
       echo "  $name: $(basename "$patch") applies cleanly"
       continue
     fi
-    git -C "$target" apply "$patch"
+    git -C "$target" apply "$ROOT/$patch"
     echo "  $name: applied $(basename "$patch")"
   done
 }
