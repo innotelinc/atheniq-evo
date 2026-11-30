@@ -70,8 +70,10 @@ app. Two callers can never have one, and both of their paths must be exempted
 
 That host is the one in the app's `EXPO_PUBLIC_API_BASE` and in the webhook URL:
 `console.atheniq.institute`, which the 1.2.0 build names
-(`patches/atheniq-console/0006-app-on-the-console-host.patch`). It does not
-resolve yet. Since 30 Nov 2026 `registrar.atheniq.institute` serves the
+(`patches/atheniq-console/0006-app-on-the-console-host.patch`). It resolves and
+answers: a Technitium A record to `73.68.203.71`, NPM proxy host 443 to
+`192.168.1.59:8091`, its own Let's Encrypt certificate (213) and a callback on
+the Authentik provider `classroom`. Since 30 Nov 2026 `registrar.atheniq.institute` serves the
 institution's console, which implements no mobile API: it answers
 `/api/mobile/v1/me` with `303` to its own sign-in, so a build pointed at the
 registrar name cannot reach a learner's record at all.
@@ -82,11 +84,14 @@ Measured on 27 Nov 2026, while the registrar name still reached the console at
 `classroom`) — including `/api/mobile/v1`, the app's reachability check, and
 `/api/internal/revenuecat/webhook`. The redirect carries the requested path in
 its `state`, so the app was not asking for a page that did not exist: the gate
-was in front of the API. Nothing has changed that gate; the host moved.
+was in front of the API. The gate has not changed, only the host: on 30 Nov
+2026, at `console.atheniq.institute`, `/privacy` answers `200` and
+`/api/mobile/v1/me` still answers `302` to the same IdP.
 
-Fix it at the edge: add both patterns to whatever list already exempts
-`/api/health/digest` (Authentik proxy provider → *Unauthenticated paths*, or the
-equivalent NPM `auth_request` bypass):
+Fix it on the console host: the gate is an oauth2-proxy at `192.168.1.59:8091`,
+not an NPM `auth_request`, so both patterns go in its `--skip-auth-route` list
+beside the ones that already exempt `/privacy`, `/_next/` and
+`/api/health/digest`:
 
 ```
 ^/api/internal/revenuecat/webhook$
