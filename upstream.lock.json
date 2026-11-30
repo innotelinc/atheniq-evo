@@ -4,7 +4,7 @@
   "upstreams": [
     {
       "name": "openedx-platform",
-      "role": "LMS — delivers courseware and holds the gradebook",
+      "role": "LMS \u2014 delivers courseware and holds the gradebook",
       "repo": "https://github.com/innotelinc/openedx-platform.git",
       "commit": "9c3de308c73478eb67ef8ad2fa5fd476ba8718c7",
       "path": "upstream/openedx-platform",
@@ -12,7 +12,7 @@
     },
     {
       "name": "OpenMAIC",
-      "role": "In-class AI instruction — generates and runs the AI classroom",
+      "role": "In-class AI instruction \u2014 generates and runs the AI classroom",
       "repo": "https://github.com/innotelinc/OpenMAIC.git",
       "commit": "79f4115f8480811ea9598298f14899f62892a0df",
       "path": "upstream/OpenMAIC",
@@ -28,11 +28,11 @@
     },
     {
       "name": "atheniq-console",
-      "role": "Management console and student portal — the academic record",
+      "role": "Management console and student portal \u2014 the academic record",
       "repo": "https://github.com/innotelinc/atheniq-console.git",
-      "commit": "e05381941aa65f9666944e685e624789696bef0b",
+      "commit": "48cc22c48653d63b1b72c2853c03da77ce01bb1d",
       "path": "upstream/atheniq-console",
-      "patched": true
+      "patched": false
     }
   ]
 }
