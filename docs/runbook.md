@@ -428,3 +428,58 @@ on the award, so an override is never invisible.
   Signara.
 - The ledger's growth: `completions` is capped at 50,000, `events` at 5,000. Their
   size is the signal to move to the Postgres implementation.
+
+## Recovering a stalled edge
+
+On 2026-11-30 the edge's 8 GiB cgroup stalled. Prometheus, node-exporter, Grafana
+and the edge were in that cgroup, so Prometheus evaluated nothing for eight
+minutes while the edge was dead; the two out-of-band probers on `coolify`
+(192.168.1.85) and `i3` (192.168.1.53) were the only signal. Detection is proven
+end to end. **Recovery has never been timed** — the table at the bottom is empty
+on purpose; fill a row in on the next drill or incident.
+
+1. **Confirm scope.** Two probers firing for the same `instance` is the edge, not
+   one URL. From each prober host:
+   `curl -sS -o /dev/null -w '%{http_code} %{time_total}s\n' https://proxy.innotel.us/`
+2. **Capture evidence before restarting anything.** After a restart the numbers
+   that explain the stall are gone:
+   - `docker stats --no-stream` on the edge host
+   - the cgroup's `memory.pressure` and `memory.events` (`max`, `oom`, `high`)
+   - `sock_throttled` from the node exporter's cgroup metrics, and the PSI totals
+     in seconds (`node_pressure_memory_waiting_seconds_total`)
+   Write them into the incident note. The thresholds in
+   `monitoring/prometheus/rules/` were calibrated against exactly these.
+3. **Restart the edge workload**, not Prometheus. Prometheus only needs to survive;
+   restarting it first destroys the evidence and delays nothing.
+4. **Verify recovery, in this order** — the app's dependency order, not the
+   infrastructure's:
+   - `https://proxy.innotel.us/` answers, not a bare 302
+   - `https://console.atheniq.institute/api/mobile/v1/catalog` returns `ok:true`
+   - `https://atheniq.institute/portal` and `https://registrar.atheniq.institute/signin`
+     render (200)
+   - the prober resolves: run `./edge-probe.py --dry-run` on both prober hosts and
+     confirm the alert moves to resolved rather than opening a second one
+5. **Say what the students saw.** Sign-in failures are the user-visible symptom;
+   note the window from the first prober alert to step 4 passing.
+6. **Then look at the cause** with the monthly backtest (below), not with a
+   threshold edit made during an incident.
+
+| Date | Detected | Triaged | Recovered | User-visible | Notes |
+| --- | --- | --- | --- | --- | --- |
+| — | — | — | — | — | not yet measured |
+
+### Proving the alert path still works
+
+The alert path is: prober → Alertmanager (`.44:9093`) → email receiver. Prove it
+against **one fixed URL**, because `EdgeUnreachable` is keyed on the URL hostname
+(`instance`): firing against `https://127.0.0.2:18080/` and resolving against a
+different URL opens a second alert instead of closing the first.
+
+1. `alertmanager_notifications_total{integration="email"}` on
+   `http://192.168.1.44:9093/metrics` before and after — the counter moving by one
+   is the proof an email actually left.
+2. Fire: `./edge-probe.py --dry-run --url https://127.0.0.2:18080/` with nothing
+   listening; expect one active alert.
+3. Resolve: serve that port (`python3 -m http.server 18080 --bind 127.0.0.2`) and
+   re-run the same command; expect zero active and one resolved notification.
+4. Stop the listener with `fuser -k 18080/tcp`, never `pkill -f` (see AGENTS.md).
