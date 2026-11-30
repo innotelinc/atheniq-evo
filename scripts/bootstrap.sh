@@ -9,7 +9,7 @@
 #
 #   bash scripts/bootstrap.sh            # fetch + patch
 #   bash scripts/bootstrap.sh --fetch    # fetch only
-#   bash scripts/bootstrap.sh --check    # verify patches still apply, change nothing
+#   bash scripts/bootstrap.sh --check    # verify pins and patches, never move a checkout
 #   bash scripts/bootstrap.sh --only OpenMAIC   # one upstream, for a single image
 set -euo pipefail
 
@@ -45,29 +45,92 @@ if [ -n "$ONLY" ]; then
   [ -n "$LOCK" ] || { echo "no upstream named $ONLY in upstream.lock.json" >&2; exit 2; }
 fi
 
+# Git for Windows enforces the old 260-character path limit by default and Open
+# edX has migration filenames past it: the fetch succeeds, the checkout drops
+# those files with "Filename too long", and the tree is left unusable. Setting
+# this before the checkout is what makes the clone complete.
+allow_long_paths() {
+  case "$(uname -s)" in
+    MINGW*|MSYS*|CYGWIN*) git -C "$1" config core.longpaths true ;;
+  esac
+}
+
+# The upstreams whose working tree really is at the pinned commit, space
+# delimited. A patch can only be verified against the tree it was written for,
+# so anything else is reported as unverified instead of checked in the dark.
+AT_PIN=" "
+
+# Git for Windows can exit 0 while refusing to write a path past the old 260
+# character limit, and the tree it leaves behind looks clean to `git status`
+# because git cannot stat those files either. Its own stderr is the only signal.
+checkout_pin() {
+  local name="$1" path="$2" out count
+  out="$(git -C "$path" checkout -q FETCH_HEAD 2>&1 || true)"
+  case "$out" in
+    "") return 0 ;;
+    *"Filename too long"*)
+      count="$(printf '%s\n' "$out" | grep -c 'Filename too long')"
+      echo "  $name: checkout is incomplete — Windows refused $count path(s) over 260 characters" >&2
+      echo "  $name: core.longpaths is already set here, so this machine also needs LongPathsEnabled:" >&2
+      echo "  $name:   Set-ItemProperty HKLM:\\SYSTEM\\CurrentControlSet\\Control\\FileSystem LongPathsEnabled 1" >&2
+      echo "  $name: or clone atheniq-evo somewhere shorter, e.g. C:\\src\\atheniq-evo" >&2
+      return 1
+      ;;
+    *)
+      printf '%s\n' "$out" >&2
+      return 1
+      ;;
+  esac
+}
+
 fetch_one() {
   local name="$1" path="$2" repo="$3" commit="$4"
-  if [ -d "$path/.git" ]; then
-    local current
-    current="$(git -C "$path" rev-parse HEAD 2>/dev/null || echo none)"
-    if [ "$current" = "$commit" ]; then
-      echo "  $name: already at ${commit:0:12}"
+
+  if [ ! -d "$path/.git" ]; then
+    if [ "$MODE" = "check" ]; then
+      echo "  $name: not cloned — a real bootstrap would clone ${commit:0:12} (nothing verified)"
       return 0
     fi
-    echo "  $name: fetching ${commit:0:12}"
+    echo "  $name: cloning ${commit:0:12}"
+    mkdir -p "$path"
+    git -C "$path" init -q
+    allow_long_paths "$path"
+    git -C "$path" remote add origin "$repo"
+    # A shallow fetch of the exact commit: enough to build and patch, without
+    # pulling a decade of history for four repositories.
     git -C "$path" fetch --depth 1 origin "$commit"
-    git -C "$path" checkout -q FETCH_HEAD
+    checkout_pin "$name" "$path"
+    AT_PIN="$AT_PIN$name "
     return 0
   fi
 
-  echo "  $name: cloning ${commit:0:12}"
-  mkdir -p "$path"
-  git -C "$path" init -q
-  git -C "$path" remote add origin "$repo"
-  # A shallow fetch of the exact commit: enough to build and patch, without
-  # pulling a decade of history for four repositories.
+  local current
+  current="$(git -C "$path" rev-parse HEAD 2>/dev/null || echo none)"
+  if [ "$current" = "$commit" ]; then
+    echo "  $name: already at ${commit:0:12}"
+    AT_PIN="$AT_PIN$name "
+    return 0
+  fi
+
+  # A check must not rewind a working clone: someone checking a stale pin would
+  # lose the tree they are working in. Prove the pinned commit is still on the
+  # remote, say where the tree actually is, and leave it alone.
+  if [ "$MODE" = "check" ]; then
+    echo "  $name: tree is at ${current:0:12}, pin is ${commit:0:12}"
+    if git -C "$path" fetch --depth 1 origin "$commit" >/dev/null 2>&1; then
+      echo "  $name: pin ${commit:0:12} is still fetchable — a real bootstrap would check it out"
+    else
+      echo "  $name: pin ${commit:0:12} is NOT fetchable — the lock names a commit the remote no longer has" >&2
+      return 1
+    fi
+    return 0
+  fi
+
+  echo "  $name: fetching ${commit:0:12}"
+  allow_long_paths "$path"
   git -C "$path" fetch --depth 1 origin "$commit"
   git -C "$path" checkout -q FETCH_HEAD
+  AT_PIN="$AT_PIN$name "
 }
 
 patch_one() {
@@ -78,6 +141,8 @@ patch_one() {
   shopt -u nullglob
   [ ${#patches[@]} -gt 0 ] || return 0
 
+  # `git -C dir apply <path>` resolves the path inside dir, so the patch files
+  # have to be named absolutely or none of them is ever found.
   for patch in "${patches[@]}"; do
     local target="upstream/$name"
     if git -C "$target" apply --reverse --check "$ROOT/$patch" >/dev/null 2>&1; then
@@ -111,7 +176,14 @@ fi
 echo "Applying integration patches"
 while IFS=$'\t' read -r name _path _repo _commit; do
   [ -n "$name" ] || continue
-  patch_one "$name"
+  case "$AT_PIN" in
+    *" $name "*)
+      patch_one "$name"
+      ;;
+    *)
+      echo "  $name: patches not checked — its tree is not at the pin, so a patch result would mean nothing"
+      ;;
+  esac
 done <<< "$LOCK"
 
 echo
