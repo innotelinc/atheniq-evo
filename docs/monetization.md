@@ -69,17 +69,20 @@ app. Two callers can never have one, and both of their paths must be exempted
 | `^/api/mobile/` | the app, for every request it makes | **The app does not work at all.** Sign-in, catalog, lessons, progress, certificates, the coach and the premium routes all live under this prefix, so every call is answered with Authentik's sign-in page and no learner gets past the first screen. |
 
 That host is the one in the app's `EXPO_PUBLIC_API_BASE` and in the webhook URL:
-today `registrar.atheniq.institute`, from cutover step 0
-`console.atheniq.institute`. If both hosts answer for the console, add both
-lines to both.
+`console.atheniq.institute`, which the 1.2.0 build names
+(`patches/atheniq-console/0006-app-on-the-console-host.patch`). It does not
+resolve yet. Since 30 Nov 2026 `registrar.atheniq.institute` serves the
+institution's console, which implements no mobile API: it answers
+`/api/mobile/v1/me` with `303` to its own sign-in, so a build pointed at the
+registrar name cannot reach a learner's record at all.
 
-Measured on 27 Nov 2026 against `https://registrar.atheniq.institute`:
-`/privacy` and `/api/health/digest` answer `200`, and **every other path is
-`302` to the IdP's `/application/o/authorize/`** (client `classroom`) —
-including `/api/mobile/v1`, the app's reachability check, and
+Measured on 27 Nov 2026, while the registrar name still reached the console at
+`192.168.1.59:8091`: `/privacy` and `/api/health/digest` answered `200`, and
+**every other path was `302` to the IdP's `/application/o/authorize/`** (client
+`classroom`) — including `/api/mobile/v1`, the app's reachability check, and
 `/api/internal/revenuecat/webhook`. The redirect carries the requested path in
-its `state`, so the app is not asking for a page that does not exist: the gate
-is in front of the API. `console.atheniq.institute` does not resolve yet.
+its `state`, so the app was not asking for a page that did not exist: the gate
+was in front of the API. Nothing has changed that gate; the host moved.
 
 Fix it at the edge: add both patterns to whatever list already exempts
 `/api/health/digest` (Authentik proxy provider → *Unauthenticated paths*, or the
@@ -181,8 +184,10 @@ priority queue and edge checklist in `0004-plus-priority-and-sdk-pin.patch`).
 ## Builds and submission
 
 `mobile/eas.json` carries `development`, `preview` and `production` profiles and
-a `submit` block for both stores. `app.json` is at version `1.1.0`, iOS build
-`2`, Android `versionCode 2`.
+a `submit` block for both stores. `app.json` is at version `1.2.0`, iOS build
+`4`, Android `versionCode 4`; the 1.2.0 app adds the Institute tab, which reads
+`https://atheniq.institute/api/v1/institute` by default (`EXPO_PUBLIC_SITE_URL`
+overrides it) and opens program pages, admissions and verification on the site.
 
 ```bash
 npx eas-cli build  --platform ios     --profile production

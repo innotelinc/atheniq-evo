@@ -18,7 +18,7 @@ Checked from outside; none of it is a plan, it is the starting state.
 | Name | Resolves to | Answers today |
 | --- | --- | --- |
 | `atheniq.institute`, `www.atheniq.institute` | `73.68.203.71` (edge) → NPM proxy host 206 → `192.168.1.52:8098` | the institution: the public site, the portal and `/api/v1/institute` (Coolify resource `atheniq` on i2) |
-| `registrar.atheniq.institute` | `73.68.203.71` (edge) → NPM proxy host 331 → `192.168.1.59:8091` | not this service: Authentik answers first (`client_id=classroom`) |
+| `registrar.atheniq.institute` | `73.68.203.71` (edge) → NPM proxy host 331 → `192.168.1.52:8098` | the institution's registrar sign-in and panel (cut over 30 Nov 2026) |
 | `classroom.atheniq.institute` | `73.68.203.71` | nothing: the TLS handshake fails with `alert 112` (`unrecognized name`) — no vhost, no certificate |
 | `bridge.atheniq.institute` | does not exist | — and it must stay that way; the bridge is internal |
 | `console.atheniq.institute` | does not exist | — the console's new home |
@@ -26,7 +26,7 @@ Checked from outside; none of it is a plan, it is the starting state.
 
 The institution's environment names the public host: `INSTITUTION_ORIGIN` is
 `https://atheniq.institute` and `REGISTRAR_ORIGIN` is
-`https://registrar.innotel.site`, set on the Coolify resource `atheniq` and
+`https://registrar.atheniq.institute`, set on the Coolify resource `atheniq` and
 mirrored in the gitignored `deploy/coolify/.env.coolify`. `INSTITUTION_ORIGIN`
 is what the site prints in its own links, so it moves with the hostname.
 
@@ -73,13 +73,17 @@ that order; the console is step 5.
 
 ## 0. Prerequisites, off the edge
 
-**Move the mobile app first.** `upstream/atheniq-console/mobile` defaults to
-`https://registrar.atheniq.institute` for `EXPO_PUBLIC_API_BASE` and its
-`privacyPolicyUrl`. Point both at `https://console.atheniq.institute` and publish
-an app build before the registrar host moves, or the installed app starts
-answering from the institution, which serves none of its routes. Do not change
-`EXPO_PUBLIC_API_BASE` anywhere else: `npm run probe:edge` reads that value from
-`mobile/lib/api.ts`, so it checks the host the app is built for.
+**The app moves with the registrar host.** The 1.2.0 build reads
+`https://console.atheniq.institute` for `EXPO_PUBLIC_API_BASE` and
+`https://atheniq.institute/privacy` for its policy
+(`patches/atheniq-console/0006-app-on-the-console-host.patch`). It used to default
+to the registrar name; since 30 Nov 2026 that name serves the institution, which
+has no mobile API, so a build pointed there answers every call with a sign-in
+redirect. Publish the console at `console.atheniq.institute` with
+`^/api/mobile/` and `^/api/internal/revenuecat/webhook$` exempt from Authentik
+before submitting the build. Do not change `EXPO_PUBLIC_API_BASE` anywhere else:
+`npm run probe:edge` reads that value from `mobile/lib/api.ts`, so it checks the
+host the app is built for.
 
 **Ports.** In `.env` on i3:
 
@@ -335,8 +339,8 @@ curl -s -o /dev/null -w 'classroom /        %{http_code}\n' https://classroom.at
 curl -sI https://classroom.atheniq.institute/ | grep -i 'content-security-policy'
 ```
 
-*Proves it:* `/health` is `200`, `/` is `303` to `/signin` (a signed-out
-registrar), `/signin` renders the institution's own form — not Authentik — and
+*Proves it:* `/health` is `200`, `/` and `/signin` render the institution's own
+console sign-in form (`200`) — not an Authentik redirect — and
 the classroom host answers with its CSP named above. A `502` here is the edge
 pointing at the wrong origin port (`8098` on i2, `8081` on i3); a `404` on
 `/signin` is the edge pointing at something that is not the institution.
@@ -456,9 +460,12 @@ that both are `https`.
 The edge is the switch, and the old console is still running:
 
 1. Point `registrar.atheniq.institute` back at its pre-cutover origin,
-   `192.168.1.59:8091` (NPM proxy host 331), and re-add its Authentik forward auth
-   if you removed it. The institution keeps answering on `192.168.1.52:8098`;
-   only the public name moves.
+   `192.168.1.59:8091` (NPM proxy host 331). Its pre-change record is on the edge
+   at `/root/atheniq-331-20261130T001438.json`; PUT it back rather than editing
+   fields by hand. The Authentik gate came from the console itself, so restoring
+   the upstream restores it — there was no NPM forward-auth directive to re-add.
+   The institution keeps answering on `192.168.1.52:8098`; only the public name
+   moves.
 2. `classroom.atheniq.institute` can be left published — it harms nothing while
    the registrar does not frame it — or its vhost removed.
 3. The console's `/courses` will still `308` to the institution. That is a working

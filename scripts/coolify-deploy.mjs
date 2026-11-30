@@ -339,7 +339,7 @@ if (DRY) {
   console.log('\ncoolify-deploy: dry run — nothing was sent.');
 } else {
   console.log('\ncoolify-deploy: queued. Watch the build in Coolify, then verify:');
-  console.log(`  curl -fsS https://atheniq.innotel.site/health`);
-  console.log(`  curl -fsS -o /dev/null -w '%{http_code}\\n' https://atheniq.innotel.site/`);
-  console.log(`  curl -fsS -o /dev/null -w '%{http_code}\\n' https://registrar.innotel.site/`);
+  console.log(`  curl -fsS https://atheniq.institute/health`);
+  console.log(`  curl -fsS -o /dev/null -w '%{http_code}\\n' https://atheniq.institute/`);
+  console.log(`  curl -fsS -o /dev/null -w '%{http_code}\\n' https://registrar.atheniq.institute/signin`);
 }

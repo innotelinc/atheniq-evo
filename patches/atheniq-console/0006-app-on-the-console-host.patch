@@ -1,0 +1,103 @@
+diff --git a/mobile/app.json b/mobile/app.json
+index fbd02c0..545785d 100644
+--- a/mobile/app.json
++++ b/mobile/app.json
+@@ -10,7 +10,7 @@
+     "ios": {
+       "supportsTablet": true,
+       "bundleIdentifier": "institute.atheniq.app",
+-      "buildNumber": "3",
++      "buildNumber": "4",
+       "infoPlist": {
+         "NSAppTransportSecurity": {
+           "NSAllowsArbitraryLoads": false
+@@ -20,7 +20,7 @@
+     },
+     "android": {
+       "package": "institute.atheniq.app",
+-      "versionCode": 3,
++      "versionCode": 4,
+       "adaptiveIcon": {
+         "backgroundColor": "#070f0d",
+         "foregroundImage": "./assets/images/android-icon-foreground.png",
+diff --git a/mobile/eas.json b/mobile/eas.json
+index 67c9573..f5958c9 100644
+--- a/mobile/eas.json
++++ b/mobile/eas.json
+@@ -9,19 +9,25 @@
+       "distribution": "internal",
+       "channel": "development",
+       "env": {
+-        "EXPO_PUBLIC_API_BASE": "https://registrar.atheniq.institute"
++        "EXPO_PUBLIC_API_BASE": "https://console.atheniq.institute",
++        "EXPO_PUBLIC_SITE_URL": "https://atheniq.institute"
+       }
+     },
+     "preview": {
+       "distribution": "internal",
+       "channel": "preview",
+       "env": {
+-        "EXPO_PUBLIC_API_BASE": "https://registrar.atheniq.institute"
++        "EXPO_PUBLIC_API_BASE": "https://console.atheniq.institute",
++        "EXPO_PUBLIC_SITE_URL": "https://atheniq.institute"
+       }
+     },
+     "production": {
+       "channel": "production",
+-      "autoIncrement": true
++      "autoIncrement": true,
++      "env": {
++        "EXPO_PUBLIC_API_BASE": "https://console.atheniq.institute",
++        "EXPO_PUBLIC_SITE_URL": "https://atheniq.institute"
++      }
+     }
+   },
+   "submit": {
+diff --git a/mobile/lib/api.ts b/mobile/lib/api.ts
+index 379438b..4c4e001 100644
+--- a/mobile/lib/api.ts
++++ b/mobile/lib/api.ts
+@@ -2,10 +2,12 @@
+  * One client for the console's mobile API.
+  *
+  * The base URL is baked in at build time from EXPO_PUBLIC_API_BASE; the default
+- * is the school's own registrar host. Every call is JSON over HTTPS and carries
+- * a bearer token when the person is signed in.
++ * is the console host. It is not the registrar name: since 30 Nov 2026
++ * `registrar.atheniq.institute` serves the institution's own console, which has
++ * no mobile API. Every call is JSON over HTTPS and carries a bearer token when
++ * the person is signed in.
+  */
+-const RAW_BASE = process.env.EXPO_PUBLIC_API_BASE || "https://registrar.atheniq.institute";
++const RAW_BASE = process.env.EXPO_PUBLIC_API_BASE || "https://console.atheniq.institute";
+ export const API_BASE = RAW_BASE.replace(/\/+$/, "");
+ 
+ export class ApiError extends Error {
+diff --git a/mobile/store/premium.md b/mobile/store/premium.md
+index f6222f4..65ea3ef 100644
+--- a/mobile/store/premium.md
++++ b/mobile/store/premium.md
+@@ -51,8 +51,8 @@ in the app: the store reports eligibility, and RevenueCat carries it.
+ 5. Create a **secret** API key (V1, read access is enough) and a webhook:
+    - Console: `REVENUECAT_SECRET_KEY`, `REVENUECAT_ENTITLEMENT_ID=plus`
+    - Webhook URL: `https://console.atheniq.institute/api/internal/revenuecat/webhook`
+-     (while the console still answers on the registrar host, use
+-     `https://registrar.atheniq.institute/api/internal/revenuecat/webhook`)
++     (the registrar host serves the institution since 30 Nov 2026 and has no
++     such route)
+    - Webhook authorization header: `Bearer <REVENUECAT_WEBHOOK_TOKEN>`, and the
+      same value in the console environment.
+    - Send all events; the handler treats renewals, expirations, cancellations,
+diff --git a/mobile/store/submission.json b/mobile/store/submission.json
+index 5b5fa50..3b39755 100644
+--- a/mobile/store/submission.json
++++ b/mobile/store/submission.json
+@@ -8,7 +8,7 @@
+   "primaryCategory": "EDUCATION",
+   "name": "AthenIQ",
+   "subtitle": "Courses, progress, credentials",
+-  "privacyPolicyUrl": "https://registrar.atheniq.institute/privacy",
++  "privacyPolicyUrl": "https://atheniq.institute/privacy",
+   "termsOfUseUrl": "https://atheniq.institute/terms",
+   "supportUrl": "https://atheniq.institute",
+   "marketingUrl": "https://atheniq.institute",

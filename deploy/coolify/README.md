@@ -3,7 +3,8 @@
 This resource deploys the institution service: the public site and student portal
 at `atheniq.institute` (since 29 Nov 2026), also reachable at
 `atheniq.innotel.site` through NPM proxy host 412, and the institution's
-registrar panel at `registrar.atheniq.institute` (not cut over yet; §3) —
+registrar panel at `registrar.atheniq.institute` (proxy host 331, cut over on
+30 Nov 2026; §3) —
 applications, admission, account issuance and the student roster — from one
 container and one registry volume.
 
@@ -73,9 +74,9 @@ existing project, resource and matching env var are left alone.
 destination, but i3's Docker 29 session dies at `exporting layers`
 (`deploy/signara/README.md`), so the build runs on i2 (42 GB free, Docker
 29.10.0). Ingress is the NPM edge, not Coolify's proxy: the container publishes
-host port `8098`, and NPM proxy hosts **412** (the two `innotel.site` names) and
-**206** (`atheniq.institute`, `www.atheniq.institute`) forward to it. Proxy host
-**331** (`registrar.atheniq.institute`) does not — see §3.
+host port `8098`, and NPM proxy hosts **412** (the two `innotel.site` names),
+**206** (`atheniq.institute`, `www.atheniq.institute`) and **331**
+(`registrar.atheniq.institute`) all forward to it.
 
 ## 1. Create the resource
 
@@ -140,8 +141,8 @@ proxy host 412
   certificate 186 (*.innotel.site), SSL forced
 
 proxy host 331
-  registrar.atheniq.institute -> http://192.168.1.59:8091
-  Authentik forward auth, NOT this container
+  registrar.atheniq.institute -> http://192.168.1.52:8098
+  certificate 155, SSL forced, no Authentik
 ```
 
 Until 29 Nov 2026 proxy host 206 forwarded `atheniq.institute` to
@@ -152,6 +153,13 @@ is on the proxy host at `/root/atheniq-206-20261129T022950.json`; restoring the
 marketing page is that record PUT back with `forward_host` `192.168.1.59` and
 `forward_port` `8085` (`id`, `created_on`, `modified_on` and `owner_user_id` are
 read-only and have to be dropped from the payload).
+
+Proxy host 331 is its own switch. Until 30 Nov 2026 it forwarded
+`registrar.atheniq.institute` to the console at `192.168.1.59:8091`, which
+answered with an Authentik redirect (`client_id=classroom`). It now forwards to
+this container; the pre-change record is
+`/root/atheniq-331-20261130T001438.json` on `192.168.1.71`, PUT back the same
+way to restore the old panel.
 
 The deploy script owns the Coolify **Domains** list and always writes three
 entries: `INSTITUTION_ORIGIN`, `REGISTRAR_ORIGIN` and the public host's old
@@ -165,17 +173,18 @@ i2 is stopped and its restart policy is `no`, so the list is documentation — t
 record of what the edge is supposed to forward. Enabling that proxy would make
 the entries real, so they have to stay complete.
 
-**The registrar host is not cut over yet.** Proxy host 331 sends
-`registrar.atheniq.institute` to `192.168.1.59:8091` behind Authentik, not to
-this container, so today the panel that works is `registrar.innotel.site`. Set
-`REGISTRAR_ORIGIN` to `https://registrar.atheniq.institute` once 331 forwards to
-`192.168.1.52:8098`; until then it only changes the absolute links the service
-prints, not where the panel answers.
+**The registrar host was cut over on 30 Nov 2026.** Proxy host 331 sends
+`registrar.atheniq.institute` to this container, and `REGISTRAR_ORIGIN` is
+`https://registrar.atheniq.institute`. `registrar.innotel.site` still answers
+through proxy host 412. The Authentik gate the old forward produced came from
+the console itself at `192.168.1.59:8091`, not from a forward-auth directive in
+NPM, so moving the upstream removed it and the institution's own sign-in is the
+only one in the path.
 
 The service reads `X-Forwarded-Host` because `TRUST_PROXY=true`; NPM sets it, so
 the hostname still chooses the surface. A `registrar.` hostname is the panel —
-both `registrar.innotel.site` (reaching this container today) and
-`registrar.atheniq.institute` (once proxy host 331 moves) answer with the
+both `registrar.innotel.site` (through proxy host 412) and
+`registrar.atheniq.institute` (through proxy host 331) answer with the
 registrar sign-in and, signed in, the registrar panel. Neither ever serves the
 public site, and the public names never serve the panel.
 
@@ -205,11 +214,12 @@ curl -sSI https://atheniq.institute/api/v1/institute | grep -i 'cache-control'
 curl -fsS https://atheniq.innotel.site/health
 curl -fsS -o /dev/null -w '%{http_code}\n' https://atheniq.innotel.site/
 curl -fsS -o /dev/null -w '%{http_code}\n' https://registrar.innotel.site/
-curl -sI https://registrar.atheniq.institute/ | grep -i '^location'   # Authentik until 331 moves
+curl -s -o /dev/null -w 'registrar /signin  %{http_code}\n' https://registrar.atheniq.institute/signin   # 200, the institution's own form
 ```
 
-Sign in at `https://registrar.innotel.site/signin` with `REGISTRAR_EMAIL` and the
-password or hash you set.
+Sign in at `https://registrar.atheniq.institute/signin` (or
+`https://registrar.innotel.site/signin`) with `REGISTRAR_EMAIL` and the password
+or hash you set.
 
 4. Submit one test application, admit it, and confirm the confirmation says the
 mailbox is active. If it says the mailbox is still reserved, read the container
@@ -293,8 +303,18 @@ the registrar's own password signs in with `303` and a staff cookie. The
 pre-change proxy-host record stays at `/root/atheniq-206-20261129T022950.json`.
 The Domains tab ended up with the two values that run sent,
 `https://atheniq.institute` and `https://registrar.innotel.site`; the script now
-also keeps `https://atheniq.innotel.site`, so the next run writes those three
-hosts instead.
+also keeps `https://atheniq.innotel.site`.
+
+**30 Nov 2026:** proxy host 331 was repointed from `192.168.1.59:8091` (the
+console behind Authentik) to this container, and `node scripts/coolify-deploy.mjs`
+ran a deploy with `REGISTRAR_ORIGIN=https://registrar.atheniq.institute`. The
+Domains tab now holds three hosts — `https://atheniq.institute`,
+`https://registrar.atheniq.institute` and `https://atheniq.innotel.site` — and
+the deployment finished. Verified from outside: `atheniq.institute/health` is
+`200`; `registrar.atheniq.institute/` and `/signin` render the institution's
+console sign-in (`200`); and a POST to `/signin` with the resource's
+`REGISTRAR_EMAIL`/`REGISTRAR_PASSWORD` answers `303` and sets the staff cookie.
+The pre-change 331 record is `/root/atheniq-331-20261130T001438.json`.
 
 Check it from outside:
 
@@ -303,6 +323,7 @@ curl -fsS https://atheniq.institute/health
 curl -sS -o /dev/null -w 'record %{http_code}\n' https://atheniq.institute/api/v1/institute
 curl -fsS https://atheniq.innotel.site/health
 curl -fsS -o /dev/null -w '%{http_code}\n' https://registrar.innotel.site/
+curl -s -o /dev/null -w '%{http_code}\n' https://registrar.atheniq.institute/signin
 ```
 
 An admission and the resulting mailbox have not been exercised yet; those are
