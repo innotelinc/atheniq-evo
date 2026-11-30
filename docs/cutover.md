@@ -21,7 +21,7 @@ Checked from outside; none of it is a plan, it is the starting state.
 | `registrar.atheniq.institute` | `73.68.203.71` (edge) → NPM proxy host 331 → `192.168.1.52:8098` | the institution's registrar sign-in and panel (cut over 30 Nov 2026) |
 | `classroom.atheniq.institute` | `73.68.203.71` | nothing: the TLS handshake fails with `alert 112` (`unrecognized name`) — no vhost, no certificate |
 | `bridge.atheniq.institute` | does not exist | — and it must stay that way; the bridge is internal |
-| `console.atheniq.institute` | `73.68.203.71` (edge) → NPM proxy host 443 → `192.168.1.59:8091` | the console behind its oauth2-proxy sign-in: `/privacy` is `200`, the mobile API and the webhook still `302` to Authentik (certificate 213) |
+| `console.atheniq.institute` | `73.68.203.71` (edge) → NPM proxy host 443 → `192.168.1.59:8091` | the console behind its oauth2-proxy sign-in (certificate 213): `/` and the staff pages `302` to Authentik, while `/privacy`, `/api/health/digest`, `/api/mobile/` and the RevenueCat webhook reach the app |
 | `class.atheniq.courses` | a different install | OpenMAIC behind Authentik. A different registrable domain, so a registrar cookie cannot reach it |
 
 The institution's environment names the public host: `INSTITUTION_ORIGIN` is
@@ -79,14 +79,15 @@ that order; the console is step 5.
 (`patches/atheniq-console/0006-app-on-the-console-host.patch`). It used to default
 to the registrar name; since 30 Nov 2026 that name serves the institution, which
 has no mobile API, so a build pointed there answers every call with a sign-in
-redirect. `console.atheniq.institute` is published: a Technitium A record to
-`73.68.203.71`, NPM proxy host 443 to `192.168.1.59:8091`, its own Let's Encrypt
-certificate (213), and `https://console.atheniq.institute/oauth2/callback`
-registered on the Authentik provider `classroom`. The gate's exemption is the
-remaining step: the console host's oauth2-proxy still answers `^/api/mobile/` and
-`^/api/internal/revenuecat/webhook$` with `302` to Authentik until both are in its
-`--skip-auth-route` list, and `npm run probe:edge` reports four of five paths
-GATED until they are. Do not change `EXPO_PUBLIC_API_BASE` anywhere else:
+redirect. `console.atheniq.institute` is published and its gate is open for the
+two sessionless callers: a Technitium A record to `73.68.203.71`, NPM proxy host
+443 to `192.168.1.59:8091`, its own Let's Encrypt certificate (213),
+`https://console.atheniq.institute/oauth2/callback` registered on the Authentik
+provider `classroom`, and `^/api/mobile/` plus
+`^/api/internal/revenuecat/webhook$` in the `generation-sso` oauth2-proxy's
+`--skip-auth-route` list (`deploy/compose/atheniq-sso.yml` on `192.168.1.59`).
+`npm run probe:edge` passes all five paths. Do not change `EXPO_PUBLIC_API_BASE`
+anywhere else:
 `npm run probe:edge` reads that value from `mobile/lib/api.ts`, so it checks the
 host the app is built for.
 
@@ -361,6 +362,14 @@ INSTITUTION_CONSOLE_URL=https://registrar.atheniq.institute \
   docker compose build console
 docker compose up -d console
 ```
+
+**The build must carry patch 0003.** The webhook route arrives with
+`patches/atheniq-console/0003-atheniq-plus-subscription.patch`; a console built
+from the pinned commit alone answers the exempted path with `404`, and the probe
+reports that path as `404` rather than `405`. On 30 Nov 2026
+`192.168.1.59:/opt/atheniq-console` was rebuilt from all six patches — the
+previous tree kept at `/opt/atheniq-console.prev-20261130T013313`, `data/`
+carried over — which is what the five passing paths below are measured against.
 
 ```bash
 curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' https://console.atheniq.institute/courses

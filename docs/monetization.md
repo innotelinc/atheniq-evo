@@ -58,9 +58,9 @@ phone ──purchase──► StoreKit / Play Billing ──► RevenueCat ─�
 
 ## Edge bypass: the paths that carry no session
 
-The console host sits behind Authentik forward auth, so a request without a
-browser session is redirected to the identity provider before it reaches the
-app. Two callers can never have one, and both of their paths must be exempted
+The console host sits behind an oauth2-proxy that signs in through Authentik,
+so a request without a browser session is redirected to the identity provider
+before it reaches the app. Two callers can never have one, and both of their paths must be exempted
 **on the host the caller uses**:
 
 | Path pattern | Caller | Without the exemption |
@@ -84,14 +84,17 @@ Measured on 27 Nov 2026, while the registrar name still reached the console at
 `classroom`) — including `/api/mobile/v1`, the app's reachability check, and
 `/api/internal/revenuecat/webhook`. The redirect carries the requested path in
 its `state`, so the app was not asking for a page that did not exist: the gate
-was in front of the API. The gate has not changed, only the host: on 30 Nov
-2026, at `console.atheniq.institute`, `/privacy` answers `200` and
-`/api/mobile/v1/me` still answers `302` to the same IdP.
+was in front of the API. On 30 Nov 2026 both patterns were added to that gate:
+at `console.atheniq.institute`, `/api/mobile/v1` answers `200`,
+`/api/mobile/v1/me` the app's own `401`, and the webhook `405` to a `GET` (a
+`POST` answers `503` until `REVENUECAT_WEBHOOK_TOKEN` is set).
 
-Fix it on the console host: the gate is an oauth2-proxy at `192.168.1.59:8091`,
-not an NPM `auth_request`, so both patterns go in its `--skip-auth-route` list
-beside the ones that already exempt `/privacy`, `/_next/` and
-`/api/health/digest`:
+Keep it on the console host: the gate is an oauth2-proxy at `192.168.1.59:8091`,
+not an NPM `auth_request`, so both patterns belong in its `--skip-auth-route`
+list beside the ones that already exempt `/privacy`, `/_next/` and
+`/api/health/digest`. They were added there on 30 Nov 2026 in
+`deploy/compose/atheniq-sso.yml` (service `generation-sso`); the pre-change file
+is `atheniq-sso.yml.bak-mobile-20261130T012606` beside it:
 
 ```
 ^/api/internal/revenuecat/webhook$
