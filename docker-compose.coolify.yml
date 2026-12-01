@@ -28,8 +28,12 @@ services:
       - institution-data:/data
 
   institution:
+    # The context is the repository root, not ./apps/institution: the image's
+    # first stage bootstraps the pinned upstreams and runs `npm test`, so a stale
+    # pin or a patch that no longer applies fails the deploy instead of shipping.
     build:
-      context: ./apps/institution
+      context: .
+      dockerfile: deploy/coolify/institution.Dockerfile
     restart: unless-stopped
     depends_on:
       data-init:

@@ -86,8 +86,42 @@ host port `8098`, and NPM proxy hosts **412** (the two `innotel.site` names),
 4. Set the Compose file to `/docker-compose.coolify.yml`.
 5. Save, then review the rendered Compose content.
 
-The build context is `./apps/institution`; there is no separate image registry
+The build context is the repository root, and the Dockerfile is
+`deploy/coolify/institution.Dockerfile`; there is no separate image registry
 step. Coolify builds the image from the repository on each deploy.
+
+**The build verifies the pins before it produces a deployable image.** Its first
+stage runs `scripts/bootstrap.sh` — fetching all four upstreams at the commits in
+`upstream.lock.json` and applying the integration patches — and then `npm test`,
+which is the bridge and institution suite plus the edge-probe test. Coolify never
+runs that suite itself, so the stage is what stands between a stale pin and
+production: a pin the remote no longer has, a patch that no longer applies at the
+pin, or a failing test exits non-zero and the deploy fails with no new image.
+
+What that looks like in the build log — success:
+
+```
+  openedx-platform: cloning 9c3de308c734
+  ...
+  OpenMAIC: applied 0001-atheniq-classroom-integration.patch
+# tests 145
+# suites 17
+```
+
+and the failure to stop on:
+
+```
+  OpenMAIC: 0001-atheniq-classroom-integration.patch does NOT apply — the upstream commit moved
+ERROR: failed to build: failed to solve: process "/bin/sh -c bash scripts/bootstrap.sh" did not complete successfully: exit code: 1
+```
+
+The cost is a bootstrap and a suite run on effectively every deploy: `apps`,
+`scripts`, `patches` and `upstream.lock.json` are all build inputs, so any change
+to them invalidates the stage. Measured on a workstation — 34 s to fetch and patch
+all four upstreams (shallow fetches of one commit each; Open edX is the monolith
+that dominates it) and 10 s for the 145 tests. Nothing from the verify stage
+ships: the runtime stage copies only `apps/institution`, plus
+`/app/build/upstream.lock.json` — the pins the suite actually ran against.
 
 ## 2. Set the environment
 

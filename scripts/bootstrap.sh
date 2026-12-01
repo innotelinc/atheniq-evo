@@ -33,10 +33,10 @@ done
 command -v node >/dev/null || { echo "node is required" >&2; exit 1; }
 command -v git >/dev/null || { echo "git is required" >&2; exit 1; }
 
-# name<TAB>path<TAB>repo<TAB>commit, one per line.
+# name<TAB>path<TAB>repo<TAB>commit<TAB>patched, one per line.
 LOCK="$(node -e '
 const lock = require("./upstream.lock.json");
-for (const u of lock.upstreams) console.log([u.name, u.path, u.repo, u.commit].join("\t"));
+for (const u of lock.upstreams) console.log([u.name, u.path, u.repo, u.commit, u.patched ? "1" : ""].join("\t"));
 ')"
 
 # One image does not need the other three clones: Open edX alone is a monolith.
@@ -133,13 +133,30 @@ fetch_one() {
   AT_PIN="$AT_PIN$name "
 }
 
+# The lock names the upstream `OpenMAIC`; its directory is `patches/openmaic`.
+# On Windows those are one directory and on Linux two, so a literal `patches/$name`
+# finds nothing here and the patch silently never applies — the failure looks like a
+# clean bootstrap. Resolve the directory without caring about case.
+patch_dir() {
+  local name="$1" match
+  if [ -d "patches/$name" ]; then
+    printf 'patches/%s\n' "$name"
+    return 0
+  fi
+  match="$(find patches -mindepth 1 -maxdepth 1 -type d -iname "$name" 2>/dev/null | head -n 1)"
+  [ -n "$match" ] || return 1
+  printf '%s\n' "$match"
+}
+
 patch_one() {
-  local name="$1" dir="patches/$1"
-  [ -d "$dir" ] || return 0
+  local name="$1" dir
+  PATCH_FILES=0
+  dir="$(patch_dir "$name")" || return 0
   shopt -s nullglob
   local patches=("$dir"/*.patch)
   shopt -u nullglob
   [ ${#patches[@]} -gt 0 ] || return 0
+  PATCH_FILES=${#patches[@]}
 
   # `git -C dir apply <path>` resolves the path inside dir, so the patch files
   # have to be named absolutely or none of them is ever found.
@@ -163,7 +180,7 @@ patch_one() {
 }
 
 echo "atheniq-evo bootstrap ($MODE)"
-while IFS=$'\t' read -r name path repo commit; do
+while IFS=$'\t' read -r name path repo commit _patched; do
   [ -n "$name" ] || continue
   fetch_one "$name" "$path" "$repo" "$commit"
 done <<< "$LOCK"
@@ -174,11 +191,20 @@ if [ "$MODE" = "fetch" ]; then
 fi
 
 echo "Applying integration patches"
-while IFS=$'\t' read -r name _path _repo _commit; do
+while IFS=$'\t' read -r name _path _repo _commit patched; do
   [ -n "$name" ] || continue
   case "$AT_PIN" in
     *" $name "*)
+      PATCH_FILES=0
       patch_one "$name"
+      # A lock entry that says it is patched and a run that applied nothing is the
+      # silent skip this whole file exists to prevent: exit non-zero instead of
+      # calling the tree bootstrapped.
+      if [ "$patched" = "1" ] && [ "${PATCH_FILES:-0}" -eq 0 ]; then
+        echo "  $name: upstream.lock.json marks it patched, but no patch under patches/ matched it" >&2
+        echo "  $name: refusing to report a bootstrap that applied nothing" >&2
+        exit 1
+      fi
       ;;
     *)
       echo "  $name: patches not checked — its tree is not at the pin, so a patch result would mean nothing"
