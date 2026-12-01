@@ -61,7 +61,7 @@ each ported surface arrives behind a second login instead of replacing one.
 - **Proven by:** signing in once at the registrar, then reaching a ported staff
   route with no second prompt.
 
-### 1. Public verification — `/verify` — **done**
+### 1. Public verification — `/verify` — **ported** (console route retires in slice 6)
 
 The smallest self-contained surface and the only one with no session at all.
 
@@ -83,6 +83,10 @@ The smallest self-contained surface and the only one with no session at all.
   and reported as not found when it is empty (the default). That fallback must
   answer without a session — the console host puts `/verify` behind Authentik, so
   pointing it at `console.atheniq.institute` would hand a verifier a login wall.
+- **Proven on the hosts:** `atheniq.institute/verify` and
+  `registrar.atheniq.institute/verify/<id>` answer `200`/`404` from the deployed
+  image, with no session, while `registrar.atheniq.institute/signin` still
+  answers `200` for staff.
 - **Proven by:** `apps/institution/test/verify.test.ts` — a valid `verifyId`
   renders as valid, a revoked one renders as revoked with its date and reason, an
   unknown one renders "no credential found" (404), the results carry `noindex`,
