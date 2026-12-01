@@ -12,7 +12,10 @@
  * The stamp is written after the suite passes, so a served stamp containing
  * counts *is* proof the gate ran in the image that is answering. `sources` is a
  * digest of every file the gate compiled, so a stamp also says which inputs
- * were verified, and two builds of the same tree produce the same digest.
+ * were verified — and the same tree digests the same from a CRLF checkout on
+ * Windows as from the Linux build server, because the hash reads text lines
+ * without their line endings (measured: apps/institution/package.json is CRLF
+ * here and LF in the image, which made the raw-byte digests disagree).
  */
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
@@ -42,13 +45,20 @@ function walk(directory, files = []) {
   return files;
 }
 
+/** File bytes, with line endings normalised so a CRLF checkout digests the same. */
+function contents(file) {
+  const bytes = readFileSync(file);
+  if (bytes.includes(0)) return bytes;
+  return Buffer.from(bytes.toString("utf8").replace(/\r\n/g, "\n"), "utf8");
+}
+
 const sources = createHash("sha256");
 for (const tree of INPUT_TREES) {
   const directory = join(ROOT, tree);
   if (!existsSync(directory)) continue;
   for (const file of walk(directory).sort()) {
     sources.update(`${relative(ROOT, file).replace(/\\/g, "/")}\0`);
-    sources.update(readFileSync(file));
+    sources.update(contents(file));
     sources.update("\0");
   }
 }
@@ -56,7 +66,7 @@ for (const file of INPUT_FILES) {
   const path = join(ROOT, file);
   if (existsSync(path) && statSync(path).isFile()) {
     sources.update(`${file}\0`);
-    sources.update(readFileSync(path));
+    sources.update(contents(path));
     sources.update("\0");
   }
 }
