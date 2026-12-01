@@ -32,7 +32,7 @@
       "repo": "https://github.com/innotelinc/atheniq-console.git",
       "commit": "48cc22c48653d63b1b72c2853c03da77ce01bb1d",
       "path": "upstream/atheniq-console",
-      "patched": false
+      "patched": true
     }
   ]
 }

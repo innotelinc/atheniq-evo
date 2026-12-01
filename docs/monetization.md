@@ -192,8 +192,8 @@ priority queue and edge checklist in `0004-plus-priority-and-sdk-pin.patch`).
 ## Builds and submission
 
 `mobile/eas.json` carries `development`, `preview` and `production` profiles and
-a `submit` block for both stores. `app.json` is at version `1.2.0`, iOS build
-`4`, Android `versionCode 4`; the 1.2.0 app adds the Institute tab, which reads
+a `submit` block for both stores. `app.json` is at version `1.1.0`, iOS build
+`8`, Android `versionCode 8`; the 1.1.0 app adds the Institute tab, which reads
 `https://atheniq.institute/api/v1/institute` by default (`EXPO_PUBLIC_SITE_URL`
 overrides it) and opens program pages, admissions and verification on the site.
 

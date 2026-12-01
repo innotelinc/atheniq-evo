@@ -155,6 +155,16 @@ it back if it is ever turned on. The Dockerfile declares no `ARG`, so the
 `--build-arg` flags the panel still passes are inert, and nothing is lost: this
 image reads every setting at run time.
 
+**Nothing else in this project builds here.** The project has one application
+(`atheniq`) and no services, checked on 1 Dec 2026 through `GET
+/api/v1/applications` and `GET /api/v1/services`: every other application on the
+instance belongs to another project, and the console and Signara are not Coolify
+resources at all — they run from their own Compose stacks on their own hosts, so
+this setting never reaches them. Worth remembering if the console is ever added:
+`upstream/atheniq-console/Dockerfile` declares `ARG INSTITUTION_CONSOLE_URL` and
+Next inlines it at build time, so that resource would need the value as a real
+build argument — the one case where the injection setting would be doing work.
+
 Measured after the change: a deploy whose only change was
 `apps/institution/Dockerfile` produced a stamp at `07:50:11` from clones fetched
 at `07:28:18` — the clone stage was reused and only `verify` ran — and took 40 s
