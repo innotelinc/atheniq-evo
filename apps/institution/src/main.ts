@@ -19,6 +19,7 @@ import {
 import { ConfigError, describeConfig, institutionDataDir, type InstitutionConfig } from "./config.ts";
 import { Catalog, CatalogError } from "./catalog.ts";
 import { Store, StoreError } from "./store.ts";
+import { CredentialRegister, CredentialRegisterError } from "./credentials.ts";
 import { Registry } from "./registry.ts";
 import { createMailer } from "./mail.ts";
 import { createInstitutionServer } from "./server.ts";
@@ -79,6 +80,13 @@ async function main(): Promise<void> {
     fail(error instanceof CatalogError ? error.message : String(error));
   }
 
+  let credentials: CredentialRegister;
+  try {
+    credentials = CredentialRegister.open(config.dataDir, { seedDemo: config.seedDemo });
+  } catch (error) {
+    fail(error instanceof CredentialRegisterError ? error.message : String(error));
+  }
+
   const registry = new Registry(store, config, catalog);
   const mailer = createMailer(config);
   if (mailer) {
@@ -90,7 +98,7 @@ async function main(): Promise<void> {
     console.log(`atheniq-institution: mail preflight ok (${config.mailDomain} at ${config.stalwartUrl})`);
   }
 
-  const server = createInstitutionServer({ config, registry, mailer });
+  const server = createInstitutionServer({ config, registry, credentials, mailer });
   const host = process.env.HOST ?? "0.0.0.0";
 
   server.listen(config.port, host, () => {
@@ -102,6 +110,7 @@ async function main(): Promise<void> {
     console.log(`  config     ${JSON.stringify(describeConfig(config))}`);
     const counts = catalog.summary();
     console.log(`  catalog    ${counts.courses} courses (${counts.published} published, ${counts.draft} draft)`);
+    console.log(`  register   ${credentials.size} credential record${credentials.size === 1 ? "" : "s"} for verification`);
     if (config.seedDemo) console.log("  data       demonstration records seeded (INSTITUTION_SEED_DEMO)");
   });
 

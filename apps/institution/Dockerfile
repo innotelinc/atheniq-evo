@@ -7,11 +7,16 @@
 # reaches production as a running container. Either step exiting non-zero fails
 # the build, and a failed build is no image.
 #
+# It also leaves a stamp (`build/build-info.json`) of what it verified: the pins
+# it cloned, the suite counts, and a digest of the sources. The runtime stage
+# copies that stamp and `/health` serves it, so a deployment can be checked from
+# outside — a stamp with counts in it is proof this stage ran in the image that
+# is answering, and an unchanged stamp after a deploy is proof it did not build.
+#
 # `runtime` is the deployed image. It depends on `verify` — the COPY --from
 # below — which is also what keeps the gate in the build at all: BuildKit only
 # builds the stages the final image depends on, so without that copy the gate is
-# silently skipped and the image builds green whatever the pins say. The copy
-# also leaves the running container able to name the pins its suite ran against.
+# silently skipped and the image builds green whatever the pins say.
 #
 # Every consumer builds from the repository root, because `verify` needs the
 # scripts, patches and lock file, not just the app:
@@ -22,7 +27,13 @@ FROM node:22-alpine AS verify
 # bootstrap.sh is bash and clones with git; the alpine base ships neither.
 RUN apk add --no-cache git bash
 
+# The suite's output is kept as well as printed, so the stamp can quote its
+# counts. pipefail makes a failing `npm test` fail the build even through tee —
+# without it tee's exit status would be the one that counts.
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+
 WORKDIR /src
+RUN mkdir -p /src/build
 
 # The suites import `node:` builtins and relative paths only, so there is nothing
 # to install first: `npm test` reads these files as they are.
@@ -33,7 +44,8 @@ COPY apps ./apps
 COPY packages ./packages
 
 RUN bash scripts/bootstrap.sh
-RUN npm test
+RUN npm test 2>&1 | tee /src/build/test.log
+RUN node scripts/build-stamp.mjs --test-log /src/build/test.log --out /src/build/build-info.json
 
 FROM node:22-alpine AS runtime
 
@@ -41,7 +53,9 @@ WORKDIR /app
 ENV NODE_ENV=production \
     PORT=8080
 
+# The pins the suite ran against, and the record that it ran at all.
 COPY --from=verify /src/upstream.lock.json ./build/upstream.lock.json
+COPY --from=verify /src/build/build-info.json ./build/build-info.json
 
 COPY apps/institution/package.json ./
 COPY apps/institution/src ./src

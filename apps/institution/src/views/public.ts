@@ -27,6 +27,7 @@ import {
 import type { CatalogCourse } from "../catalog.ts";
 import type { Application } from "../store.ts";
 import type { ApplicationInput } from "../registry.ts";
+import { isCurrent, type CredentialRecord } from "../credentials.ts";
 import {
   checkboxField,
   dateLabel,
@@ -778,19 +779,19 @@ export function about(ctx: UiContext): string {
   return layout({ title: "The Institute", surface: "public", active: "about", ctx, body });
 }
 
-export function verify(ctx: UiContext, verifyUrl: string): string {
+export function verify(ctx: UiContext, surface: Surface = "public"): string {
   const body = `
   ${pageHead({
     eyebrow: "Verification",
     title: "Check an AthenIQ award.",
-    lede: "Certificates and degrees issued by the Institute are signed and recorded by an independent signing service. Verification does not require an account here, and it does not reveal anything about the holder beyond the award.",
+    lede: "Certificates and degrees issued by the Institute are signed and recorded. Verification does not require an account here, and it reveals nothing about the holder beyond the award.",
   })}
 
   <section class="section">
     <div class="shell split">
       <div class="prose">
         <h2>What you need</h2>
-        <p>Every award carries a verification identifier of the form <span class="code">ATH-XXXXXXXX</span>. It appears on the certificate itself and in the holder's academic record. You do not need the holder's date of birth, student number or any other personal data.</p>
+        <p>Every award carries a verification identifier: 24 characters, printed on the certificate itself and shown in the holder's academic record. You do not need the holder's date of birth, student number or any other personal data.</p>
         <h2>What verification proves</h2>
         <ul>
           <li>That the award was issued by AthenIQ Institute.</li>
@@ -803,19 +804,133 @@ export function verify(ctx: UiContext, verifyUrl: string): string {
       </div>
       <aside class="panel panel--sticky">
         <p class="eyebrow">Verify</p>
-        <h2>Open the signing service</h2>
-        <p>Verification is handled by the Institute's signing service, not by this site. The service checks the signature and the registry entry.</p>
-        ${verifyUrl ? `<a class="button" href="${esc(verifyUrl)}">Open verification</a>` : `<p class="form-note">Verification is not connected in this environment. The production site links to the signing service here.</p>`}
+        <h2>Look up a record</h2>
+        <form method="get" action="/verify">
+          ${field({
+            name: "id",
+            label: "Verification identifier",
+            placeholder: "7f3c1a92e5b44d0a9c6e2b81",
+            autocomplete: "off",
+            required: true,
+            hint: "The 24 characters on the certificate. A unique prefix is enough.",
+          })}
+          <div class="field field--action">
+            <button class="button" type="submit">Check the record</button>
+          </div>
+        </form>
+        <p class="form-note">The answer comes from the Institute's own register, read by this service. Nothing you type is stored, and no account is needed.</p>
         <dl class="panel__facts">
-          <div><dt>Identifier</dt><dd><span class="code">ATH-…</span></dd></div>
           <div><dt>Issuer</dt><dd>AthenIQ Institute</dd></div>
           <div><dt>Signature</dt><dd>Signara</dd></div>
+          <div><dt>Record</dt><dd>Ledger entry, hashed at issuance</dd></div>
         </dl>
       </aside>
     </div>
   </section>`;
 
-  return layout({ title: "Verify a credential", surface: "public", active: "verify", ctx, body });
+  return layout({ title: "Verify a credential", surface, active: "verify", ctx, body });
+}
+
+/** The answer for one identifier: what the register holds, or that it holds nothing. */
+export function verifyResult(
+  ctx: UiContext,
+  input: { query: string; record: CredentialRecord | null; surface?: Surface },
+): string {
+  const surface = input.surface ?? "public";
+  const record = input.record;
+  if (!record) {
+    const body = `
+  ${pageHead({
+    eyebrow: "Verification result",
+    title: "No credential found",
+    lede: `Nothing in the register matches “${input.query.trim()}”. Check the identifier against the document: it is 24 characters, and letters and digits look alike on a printed certificate.`,
+  })}
+  <section class="section">
+    <div class="shell split">
+      <div class="prose">
+        <h2>Not proof of fraud</h2>
+        <p>A record that is not in the register has not been verified here. It may be mistyped, it may belong to another institution, or it may be an award this register has never held.</p>
+        <p>If the holder believes the award exists, ask the registrar to confirm it in writing. Records are only disclosed to a third party with the holder's consent.</p>
+      </div>
+      <aside class="panel">
+        <p class="eyebrow">Try again</p>
+        <form method="get" action="/verify">
+          ${field({ name: "id", label: "Verification identifier", autocomplete: "off", required: true })}
+          <div class="field field--action">
+            <button class="button" type="submit">Check another record</button>
+          </div>
+        </form>
+        <p class="form-note">Write to <a href="mailto:registrar@${esc(ctx.mailDomain)}">registrar@${esc(ctx.mailDomain)}</a> if the identifier still does not resolve.</p>
+      </aside>
+    </div>
+  </section>`;
+
+    return layout({ title: "No credential found", surface, ctx, body, noindex: true });
+  }
+
+  const valid = isCurrent(record);
+  const revoked = record.status === "revoked";
+  const title = valid
+    ? "This credential is valid"
+    : revoked
+      ? "This credential was revoked"
+      : "This credential is not yet issued";
+  const badge = valid
+    ? `<span class="badge badge--good">Issued</span>`
+    : revoked
+      ? `<span class="badge badge--bad">Revoked</span>`
+      : `<span class="badge badge--neutral">${esc(record.status)}</span>`;
+
+  const facts: { label: string; value: string; mono?: boolean }[] = [
+    { label: "Verification id", value: record.verifyId, mono: true },
+    { label: "Credential", value: record.subjectLabel },
+    { label: "Type", value: record.type.replace(/_/g, " ") },
+    { label: "Learner", value: record.learner.name },
+    { label: "Issued", value: record.issuedAt ? dateLabel(record.issuedAt) : "Not issued" },
+    ...(record.evidence.grade ? [{ label: "Grade", value: record.evidence.grade }] : []),
+    ...(record.evidence.credits ? [{ label: "Credits", value: String(record.evidence.credits) }] : []),
+    ...(record.evidence.gpa ? [{ label: "GPA", value: record.evidence.gpa }] : []),
+    ...(record.evidence.completedOn
+      ? [{ label: "Completed", value: dateLabel(record.evidence.completedOn) }]
+      : []),
+    { label: "Signed by", value: `${record.signer.name} · ${record.signer.title}` },
+    { label: "Evidence hash", value: record.hash, mono: true },
+  ];
+
+  const body = `
+  ${pageHead({
+    eyebrow: "Verification result",
+    title,
+    lede: `${record.subjectLabel}, awarded to ${record.learner.name}.`,
+  })}
+
+  <section class="section">
+    <div class="shell split">
+      <div>
+        ${revoked ? notice("error", `Revoked ${dateLabel(record.revokedAt ?? undefined)}. ${record.revokeReason ?? "No reason was recorded."}`) : ""}
+        <div class="panel">
+          <p class="eyebrow">Award record ${badge}</p>
+          <dl class="panel__facts">
+            ${facts
+              .map(
+                (fact) =>
+                  `<div><dt>${esc(fact.label)}</dt><dd>${fact.mono ? `<span class="code">${esc(fact.value)}</span>` : esc(fact.value)}</dd></div>`,
+              )
+              .join("\n            ")}
+          </dl>
+        </div>
+      </div>
+      <aside class="prose">
+        <h2>What this check proves</h2>
+        <p>The award was rendered by AthenIQ Institute, signed through Signara by the institution's signatory, and recorded against the learner it names. The evidence hash binds the certificate to the completion data it was signed over.</p>
+        ${valid ? "" : `<p>${revoked ? "A revoked award was once issued and no longer stands. Anyone holding the certificate should be told, and the revocation is recorded with its date and reason above." : "This award exists in the register but has not been issued, so it should not be presented as a completed award."}</p>`}
+        <p>Verification answers whether the award is current. It does not confirm that the person presenting a certificate is the learner named on it.</p>
+        <a class="button button--ghost" href="/verify">Check another</a>
+      </aside>
+    </div>
+  </section>`;
+
+  return layout({ title: "Credential verification", surface, ctx, body, noindex: true });
 }
 
 export function notFound(

@@ -71,6 +71,8 @@ export interface LayoutInput {
   viewer?: Viewer | null;
   body: string;
   ctx: UiContext;
+  /** A public page that must not be indexed: a record keyed by an id. */
+  noindex?: boolean;
 }
 
 const MARK = `<svg class="mark" viewBox="0 0 32 32" aria-hidden="true" focusable="false"><path d="M16 3 29.5 28H2.5L16 3Z" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M16 11.5v9" stroke="currentColor" stroke-width="1.6"/><path d="M11.5 24h9" stroke="currentColor" stroke-width="1.6"/></svg>`;
@@ -272,7 +274,7 @@ export function layout(input: LayoutInput): string {
   <title>${esc(title)}</title>
   <meta name="description" content="${esc(description)}">
   <meta name="theme-color" content="#12181f">
-  ${surface === "public" ? "" : `<meta name="robots" content="noindex, nofollow">`}
+  ${surface === "public" && !input.noindex ? "" : `<meta name="robots" content="noindex, nofollow">`}
   <link rel="icon" href="/assets/mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/assets/styles.css">
 </head>

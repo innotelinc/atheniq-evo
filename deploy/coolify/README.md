@@ -104,8 +104,9 @@ What that looks like in the build log — success:
   openedx-platform: cloning 9c3de308c734
   ...
   OpenMAIC: applied 0001-atheniq-classroom-integration.patch
-# tests 145
+# tests 154
 # suites 17
+build-stamp: 154/154 tests passed, 4 pins, sources sha256:b880603015f9…
 ```
 
 and the failure to stop on:
@@ -119,9 +120,37 @@ The cost is a bootstrap and a suite run on effectively every deploy: `apps`,
 `scripts`, `patches` and `upstream.lock.json` are all build inputs, so any change
 to them invalidates the stage. Measured on a workstation — 34 s to fetch and patch
 all four upstreams (shallow fetches of one commit each; Open edX is the monolith
-that dominates it) and 10 s for the 145 tests. Nothing from the verify stage
-ships: the runtime stage copies only `apps/institution`, plus
-`/app/build/upstream.lock.json` — the pins the suite actually ran against.
+that dominates it) and 10 s for the 154 tests. Nothing from the verify stage
+ships except its record: the runtime stage copies `apps/institution`, plus
+`/app/build/upstream.lock.json` — the pins the suite actually ran against — and
+`/app/build/build-info.json`, the stamp described below.
+
+### Did the deploy actually build?
+
+A deployment record is not proof of a build. Coolify reports a short, "finished"
+deployment even when the image it deploys is the one already on the server, and
+the API does not return the build log to a token without `read:sensitive`. The
+image answers the question itself: `scripts/build-stamp.mjs` runs in the verify
+stage, after the suite passes, and writes the pins it checked, the suite counts
+and a digest of the sources; `/health` serves it.
+
+```bash
+curl -fsS https://atheniq.institute/health | node -e \
+  "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>console.log(JSON.stringify(JSON.parse(s).build,null,2)))"
+```
+
+- **A stamp appears.** The image was built by this Dockerfile and the gate ran in
+  it. `builtAt` is when the suite finished, `pins` are the commits it cloned, and
+  `sources` is the digest of exactly the files the suite compiled.
+- **`build` is absent.** The container was built without the gate — an older
+  image, or a build that skipped the stage. Do not read a green deployment as a
+  passed gate.
+- **The stamp did not change across a deploy.** Nothing was rebuilt; the deploy
+  put the previous image back up.
+
+`scripts/build-stamp.mjs` refuses to write a stamp when the test log has no
+summary or reports a failure, so a stamp cannot be fabricated by a green build
+of a red suite.
 
 ## 2. Set the environment
 
@@ -140,7 +169,7 @@ Mark the secrets as secrets in Coolify.
 | `STALWART_TOKEN` | `API_…` | Secret. Required with `MAIL_PROVIDER=stalwart`; checked at startup. |
 | `STALWART_QUOTA_BYTES` | `0` or a byte count | `0` means no per-mailbox quota. |
 | `CONSOLE_BASE_URL` | leave empty | The console is not published by this resource. |
-| `CREDENTIAL_VERIFY_URL` | empty or the Signara verify URL | Optional. |
+| `CREDENTIAL_VERIFY_URL` | leave empty | Fallback for a verification id the institution's own register does not hold. `/verify` answers from `$INSTITUTION_DATA_DIR/credentials.json`; an id that misses is redirected here when set, and reported as not found when empty. Anything set here must answer without a session. |
 | `INSTITUTION_ORIGIN` | `https://atheniq.institute` | The public host, and what the site prints in its own links. Set by the deploy script. |
 | `REGISTRAR_ORIGIN` | `https://registrar.atheniq.institute` | Must be a different hostname from `INSTITUTION_ORIGIN`. Set by the deploy script. |
 
@@ -249,6 +278,9 @@ curl -fsS https://atheniq.innotel.site/health
 curl -fsS -o /dev/null -w '%{http_code}\n' https://atheniq.innotel.site/
 curl -fsS -o /dev/null -w '%{http_code}\n' https://registrar.innotel.site/
 curl -s -o /dev/null -w 'registrar /signin  %{http_code}\n' https://registrar.atheniq.institute/signin   # 200, the institution's own form
+curl -fsS -o /dev/null -w 'verify form     %{http_code}\n' https://atheniq.institute/verify          # 200, the form
+curl -s -o /dev/null -w 'verify unknown  %{http_code}\n' https://registrar.atheniq.institute/verify/00000000deadbeef00000000  # 404, no credential found
+curl -fsS https://atheniq.institute/health | grep -o '"gate":"verify"'                                  # the gate ran in this image
 ```
 
 Sign in at `https://registrar.atheniq.institute/signin` (or

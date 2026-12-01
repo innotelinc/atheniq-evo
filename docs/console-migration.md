@@ -61,23 +61,40 @@ each ported surface arrives behind a second login instead of replacing one.
 - **Proven by:** signing in once at the registrar, then reaching a ported staff
   route with no second prompt.
 
-### 1. Public verification — `/verify`
+### 1. Public verification — `/verify` — **done**
 
 The smallest self-contained surface and the only one with no session at all.
 
-- Moves: `app/verify/page.tsx`, `app/verify/[id]/page.tsx`,
-  `app/api/credentials/[id]/route.ts` (GET), the certificate download, and the
-  records they read (`db.credentials`, with `verifyId`, subject, learner, signer,
-  status, hash, revocation).
-- The institution must own the credential records before the page moves: it can
-  read them from a `$INSTITUTION_DATA_DIR/credentials.json` it writes, or read
-  them from Signara if Signara exposes a verify lookup — today `lib/signara.ts`
-  only submits and signs, so the file is the honest answer.
-- `CREDENTIAL_VERIFY_URL` then points at `https://registrar.atheniq.institute`
-  instead of the console host.
-- **Proven by:** a `verifyId` that exists renders as valid, a revoked one renders
-  as revoked, an unknown one renders "no credential found", and the page carries
-  `noindex` and needs no session.
+- Moved: `app/verify/page.tsx` and `app/verify/[id]/page.tsx` as one surface —
+  `GET /verify` (form) and `GET /verify/:id` (result), served on **both**
+  hostnames, with no session and `noindex`. The console's public "recently
+  issued" table was deliberately not carried over: it publishes learner names to
+  anyone, and this page's own promise is that it reveals nothing beyond the
+  award.
+- Moved with it: the records. `apps/institution/src/credentials.ts` owns
+  `$INSTITUTION_DATA_DIR/credentials.json` — `verifyId`, subject, learner,
+  evidence, signer, status, hash, revocation date and reason — written
+  atomically, and refused if unreadable. `db.credentials` is no longer read.
+- Not moved: the certificate PDF download (`/api/credentials/:id/certificate`).
+  The bytes are Signara's render of the award; they arrive with the award flow in
+  slice 2, not before it.
+- `CREDENTIAL_VERIFY_URL` no longer links out from the page. It is now a
+  fallback: an id the register does not hold is redirected there when it is set,
+  and reported as not found when it is empty (the default). That fallback must
+  answer without a session — the console host puts `/verify` behind Authentik, so
+  pointing it at `console.atheniq.institute` would hand a verifier a login wall.
+- **Proven by:** `apps/institution/test/verify.test.ts` — a valid `verifyId`
+  renders as valid, a revoked one renders as revoked with its date and reason, an
+  unknown one renders "no credential found" (404), the results carry `noindex`,
+  none of it sets a cookie, the registrar host answers `/verify` without signing
+  in while every other registrar path still redirects to `/signin`, a unique id
+  prefix resolves and an ambiguous one does not, and the register round-trips
+  through its file and refuses a file it cannot read.
+- **Still open:** the production register starts empty. Awards recorded by the
+  console are in the console's `db.credentials`, which this service cannot read,
+  so until slice 2 writes awards here an older certificate's id is reported as
+  not found. The page says so ("an award this register has never held") and points
+  at the registrar's address rather than pretending the record does not exist.
 
 ### 2. Awards and eligibility
 

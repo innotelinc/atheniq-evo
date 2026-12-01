@@ -40,6 +40,7 @@ import type { InstitutionConfig } from "./config.ts";
 import { fetchTranscript } from "./bridge.ts";
 import { createMailer, type Mailer } from "./mail.ts";
 import type { Registry } from "./registry.ts";
+import { CredentialRegister } from "./credentials.ts";
 import type { Student } from "./store.ts";
 import { esc, layout, type Surface, type UiContext, type Viewer } from "./ui.ts";
 import {
@@ -51,7 +52,8 @@ import {
   home,
   notFound,
   programPage,
-  verify,
+  verify as verifyView,
+  verifyResult as verifyResultView,
 } from "./views/public.ts";
 import { accessibility, privacy, terms } from "./views/legal.ts";
 import { account, dashboard, password, record, register, signIn as portalSignIn } from "./views/portal.ts";
@@ -90,6 +92,10 @@ interface Reply {
 interface RequestContext {
   config: InstitutionConfig;
   registry: Registry;
+  /** The register the public verification page reads. */
+  credentials: CredentialRegister;
+  /** Which hostname this request arrived on; `any` routes need it to render. */
+  surface: Surface;
   url: URL;
   body: URLSearchParams;
   ip: string;
@@ -112,6 +118,8 @@ interface Route {
 export interface ServerDeps {
   config: InstitutionConfig;
   registry: Registry;
+  /** Override for tests; defaults to an empty in-memory register. */
+  credentials?: CredentialRegister;
   /** Override for tests; defaults to the configured provider. */
   mailer?: Mailer | null;
   /** Override for tests; the real service uses the global fetch. */
@@ -290,7 +298,29 @@ route("public", "POST", "/admissions/apply", ({ config, registry, body }) => {
   return html(201, applicationReceived(contextFor(config), result.value));
 });
 route("public", "GET", "/about", ({ config }) => html(200, about(contextFor(config))));
-route("public", "GET", "/verify", ({ config }) => html(200, verify(contextFor(config), config.credentialVerifyUrl)));
+/**
+ * Verification answers on both hostnames and never needs a session: a third
+ * party holding a certificate has no account here. The records it reads are the
+ * institution's own (`credentials.ts`), not the console's.
+ */
+route("any", "GET", "/verify", ({ config, surface, url }) => {
+  const query = (url.searchParams.get("id") ?? "").trim();
+  if (query) return redirect(`/verify/${encodeURIComponent(query)}`);
+  return html(200, verifyView(contextFor(config), surface));
+});
+
+route("any", "GET", "/verify/:id", ({ config, surface, credentials, params }) => {
+  const query = (params.id ?? "").trim();
+  const record = credentials.find(query);
+  // While the console still holds awards this register has not seen, an
+  // identifier it cannot resolve is handed to the signing service rather than
+  // reported as unknown: a false "no credential found" about a real award is
+  // worse than a second lookup.
+  if (!record && config.credentialVerifyUrl) {
+    return redirect(`${config.credentialVerifyUrl.replace(/\/+$/, "")}/${encodeURIComponent(query)}`);
+  }
+  return html(record ? 200 : 404, verifyResultView(contextFor(config), { query, record, surface }));
+});
 route("public", "GET", "/privacy", ({ config }) => html(200, privacy(contextFor(config))));
 route("public", "GET", "/terms", ({ config }) => html(200, terms(contextFor(config))));
 route("public", "GET", "/accessibility", ({ config }) => html(200, accessibility(contextFor(config))));
@@ -1103,6 +1133,7 @@ function assetReply(path: string, method: string): Reply | null {
 
 export function createInstitutionServer(deps: ServerDeps) {
   const { config, registry } = deps;
+  const credentials = deps.credentials ?? CredentialRegister.inMemory();
   const fetcher = deps.fetcher ?? fetch;
   const mailer = deps.mailer === undefined ? createMailer(config) : deps.mailer;
   const registrarHostname = hostnameOf(new URL(config.registrarOrigin).host);
@@ -1150,7 +1181,12 @@ export function createInstitutionServer(deps: ServerDeps) {
       if (asset) return send(response, asset, method);
     }
 
-    if (path === "/health") return send(response, json(200, { ok: true, service: SERVICE }), method);
+    if (path === "/health") {
+      // The stamp is written by the image's verify stage only, so its presence
+      // says this container was built by a build that ran the gate.
+      const build = readBuildStamp();
+      return send(response, json(200, { ok: true, service: SERVICE, ...(build ? { build } : {}) }), method);
+    }
     if (path === "/robots.txt") {
       const body = surface === "registrar" ? "User-agent: *\nDisallow: /\n" : "User-agent: *\nAllow: /\nDisallow: /portal\n";
       return send(
@@ -1182,7 +1218,10 @@ export function createInstitutionServer(deps: ServerDeps) {
 
     // `Host` decides the surface, and each surface has exactly one entrance.
     if (surface === "registrar") {
-      if (!staff && path !== "/signin" && path !== "/signout") {
+      // Public verification is the one record surface that answers without a
+      // session, on either hostname.
+      const open = path === "/verify" || path.startsWith("/verify/");
+      if (!staff && !open && path !== "/signin" && path !== "/signout") {
         if (path === "/" && method === "GET") return send(response, html(200, registrarSignIn(ui)), method);
         return send(response, redirect("/signin"), method);
       }
@@ -1207,6 +1246,8 @@ export function createInstitutionServer(deps: ServerDeps) {
     const context: RequestContext = {
       config,
       registry,
+      credentials,
+      surface,
       url,
       body,
       ip: ipOf(request, config),
@@ -1304,4 +1345,19 @@ function send(response: ServerResponse, reply: Reply, method: string): void {
 function log(line: string): void {
   if (process.env.NODE_ENV === "test") return;
   console.log(line);
+}
+
+/**
+ * What the image's verify stage recorded (scripts/build-stamp.mjs). Absent when
+ * the file is not there — a local checkout, or a container built without the
+ * gate — and then `/health` says nothing about a build rather than inventing one.
+ */
+function readBuildStamp(): Record<string, unknown> | null {
+  try {
+    const raw = readFileSync(new URL("../build/build-info.json", import.meta.url), "utf8");
+    const parsed = JSON.parse(raw) as unknown;
+    return typeof parsed === "object" && parsed !== null ? (parsed as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
 }
