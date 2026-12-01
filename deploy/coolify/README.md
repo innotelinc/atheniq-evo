@@ -134,6 +134,17 @@ patch, suite — so the gate is the same one, minus its slowest network step. Lo
 builder cache; CI exports the intermediate stages (`type=gha,mode=max`) so the
 clones survive between runners.
 
+**Coolify on i2 does not reuse them.** Measured on 1 Dec 2026 over five
+deployments of this resource: every build cloned all four upstreams, including
+the two whose only changed files were `apps/institution/Dockerfile` and
+`scripts/build-stamp.mjs` — neither is an input to the clone stage. Each took
+96–100 s from the deployment record's `created_at` to `deploy_started_at`, and
+the stamp's `clones.stageAt` landed 36–41 s before `builtAt` every time, so the
+clones were fetched by that build. On i2 the stage split therefore buys nothing
+and a deploy costs a fresh clone; the stamp is how that is checked, because the
+build log needs a token with `read:sensitive` (the one described in §0 does not
+have it).
+
 **A cached tree at its pin is not taken as proof the pin exists.** Before a
 reused clone is used, `bootstrap.sh` asks the remote whether it still has that
 commit — a `--negotiate-only` exchange that offers the commit as a negotiation
@@ -158,9 +169,9 @@ Measured on one workstation, same Docker and same tree, with a change to
 
 | Build | Wall clock | Clone lines | Suite |
 | --- | --- | --- | --- |
-| clones cached | **29 s** | 0 | 154/154 |
-| forced re-fetch (`--no-cache-filter=upstreams`, what every build used to do) | **122 s** | 4 | 154/154 |
-| nothing cached (cold) | 101 s | 4 | 154/154 |
+| clones cached, pin probe included | **20 s** | 0 | 154/154 |
+| nothing cached (cold, congested link) | 147 s | 4 | 154/154 |
+| forced re-fetch (`--no-cache-filter=upstreams`), before the pin probe | 122 s | 4 | 154/154 |
 
 The gate still bites through the cache: corrupting the classroom patch made the
 build exit 1 in 3 s with `does NOT apply — the upstream commit moved`.
