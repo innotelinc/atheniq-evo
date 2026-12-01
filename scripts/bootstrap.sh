@@ -239,7 +239,26 @@ while IFS=$'\t' read -r name path repo commit _patched; do
   fetch_one "$name" "$path" "$repo" "$commit"
 done <<< "$LOCK"
 
+# What the run did, for the image's build stamp. Absent unless asked for, so a
+# developer bootstrapping a checkout does not write files they did not ask for.
+json_list() {
+  local out="" name
+  for name in $1; do out="${out:+$out,}\"$name\""; done
+  printf '[%s]' "$out"
+}
+
+write_report() {
+  [ -n "${BOOTSTRAP_REPORT:-}" ] || return 0
+  mkdir -p "$(dirname "$BOOTSTRAP_REPORT")"
+  printf '{"cloned":%s,"reused":%s,"moved":%s,"probed":%s}\n' \
+    "$(json_list "$CLONED")" "$(json_list "$REUSED")" "$(json_list "$MOVED")" "$(json_list "$PROBED")" \
+    > "$BOOTSTRAP_REPORT"
+}
+
 if [ "$MODE" = "fetch" ]; then
+  # The image's clone stage asks for the report in this mode: it is the only
+  # record of when those clones were made.
+  write_report
   echo "Fetched. Run without --fetch to apply patches."
   exit 0
 fi
@@ -266,19 +285,7 @@ while IFS=$'\t' read -r name _path _repo _commit patched; do
   esac
 done <<< "$LOCK"
 
-# What the run did, for the image's build stamp. Absent unless asked for, so a
-# developer bootstrapping a checkout does not write files they did not ask for.
-if [ -n "${BOOTSTRAP_REPORT:-}" ]; then
-  json_list() {
-    local out="" name
-    for name in $1; do out="${out:+$out,}\"$name\""; done
-    printf '[%s]' "$out"
-  }
-  mkdir -p "$(dirname "$BOOTSTRAP_REPORT")"
-  printf '{"cloned":%s,"reused":%s,"moved":%s,"probed":%s}\n' \
-    "$(json_list "$CLONED")" "$(json_list "$REUSED")" "$(json_list "$MOVED")" "$(json_list "$PROBED")" \
-    > "$BOOTSTRAP_REPORT"
-fi
+write_report
 
 echo
 echo "Next:"
