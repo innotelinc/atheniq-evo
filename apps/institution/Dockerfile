@@ -45,7 +45,10 @@ WORKDIR /src
 COPY upstream.lock.json ./
 COPY scripts/bootstrap.sh ./scripts/bootstrap.sh
 
-RUN bash scripts/bootstrap.sh --fetch
+# The report stays in this stage's layer, so its mtime is when these clones were
+# last made — the stamp reads it to say how old the tree in the image is, and a
+# deploy can tell a reused clone layer from a fresh fetch without a build log.
+RUN BOOTSTRAP_REPORT=/src/build/upstreams.json bash scripts/bootstrap.sh --fetch
 
 FROM node:22-alpine AS verify
 
@@ -63,6 +66,7 @@ RUN mkdir -p /src/build
 # and prints `already at <commit>` for each one, so the gate below is the same
 # check it always was — it just does not have to fetch to perform it.
 COPY --from=upstreams /src/upstream ./upstream
+COPY --from=upstreams /src/build/upstreams.json ./build/upstreams.json
 
 # The suites import `node:` builtins and relative paths only, so there is nothing
 # to install first: `npm test` reads these files as they are.

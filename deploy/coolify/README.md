@@ -193,18 +193,29 @@ curl -fsS https://atheniq.institute/health | node -e \
 - **The stamp did not change across a deploy.** Nothing was rebuilt; the deploy
   put the previous image back up.
 
-The stamp also says what the gate did to the four upstreams, so a rebuild can be
-checked for cache reuse without a log — `clones.reused` came from the layer
-cache and was probed on the remote, `clones.cloned` and `clones.moved` reached
-the network:
+The stamp also says what happened to the four upstreams, which is how a build can
+be checked for cache reuse without a log:
 
 ```json
-"clones": { "cloned": [], "reused": ["openedx-platform", "OpenMAIC", "signara", "atheniq-console"], "moved": [], "probed": ["openedx-platform", "OpenMAIC", "signara", "atheniq-console"] }
+"clones": {
+  "stageAt": "2026-12-01T07:09:14.000Z",
+  "stageCloned": ["openedx-platform", "OpenMAIC", "signara", "atheniq-console"],
+  "reused": ["openedx-platform", "OpenMAIC", "signara", "atheniq-console"],
+  "moved": [],
+  "probed": ["openedx-platform", "OpenMAIC", "signara", "atheniq-console"]
+}
 ```
 
-That line is the answer to "did this build refetch Open edX?" — `reused` with
-an empty `cloned` and `moved` means the clones came from the cache and only the
-pin probe touched the network.
+Two different claims, because two stages do the work:
+
+- `stageAt` / `stageCloned` come from the `upstreams` stage's own report, and
+  `stageAt` is **when that stage last ran** — the mtime of a file in its layer.
+  A build cannot see its own cache hit, so the age of the cached thing is the
+  signal: `stageAt` within a minute of `builtAt` means the clones were fetched
+  by this build; `stageAt` minutes or hours older means the layer was reused.
+- `reused` / `moved` / `probed` are what **verify** did with what it was handed.
+  `reused` with an empty `moved` means verify did not refetch — it probed each
+  pin and ran the suite against the tree it was given.
 
 `scripts/build-stamp.mjs` refuses to write a stamp when the test log has no
 summary or reports a failure, so a stamp cannot be fabricated by a green build

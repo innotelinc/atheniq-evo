@@ -91,16 +91,36 @@ const lock = JSON.parse(readFileSync(join(ROOT, "upstream.lock.json"), "utf8"));
 const pins = Object.fromEntries((lock.upstreams ?? []).map((upstream) => [upstream.name, upstream.commit]));
 
 /**
- * What the gate did to each upstream, written by bootstrap.sh under
- * BOOTSTRAP_REPORT: `reused` came from the layer cache and was probed on the
- * remote, `cloned` and `moved` reached the network. The stamp carries it so a
- * deploy can say whether the build reused the clones without reading a log.
+ * What the verify stage did to each upstream, written by bootstrap.sh under
+ * BOOTSTRAP_REPORT: `reused` came from the layer below and was probed on the
+ * remote, `moved` reached the network to reach its pin. The stamp carries it so
+ * a deploy can say whether verify refetched without reading a build log.
  */
 function cloneReport() {
   const file = join(ROOT, "build/bootstrap.json");
   if (!existsSync(file)) return null;
   try {
     return JSON.parse(readFileSync(file, "utf8"));
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The clone stage's own report. Its mtime is when that stage last ran, which is
+ * what distinguishes a reused clone layer (old timestamp) from a fresh fetch
+ * (timestamp a minute before this build). A build cannot observe its own cache
+ * hit, so the age of the thing that was cached is the honest signal.
+ */
+function cloneStage() {
+  const file = join(ROOT, "build/upstreams.json");
+  if (!existsSync(file)) return null;
+  try {
+    const report = JSON.parse(readFileSync(file, "utf8"));
+    return {
+      at: new Date(statSync(file).mtime).toISOString(),
+      cloned: Array.isArray(report.cloned) ? report.cloned : [],
+    };
   } catch {
     return null;
   }
@@ -115,7 +135,17 @@ if (tests.fail !== 0) {
   process.exit(1);
 }
 
-const clones = cloneReport();
+const verified = cloneReport();
+const stage = cloneStage();
+const clones =
+  verified || stage
+    ? {
+        ...(stage ? { stageAt: stage.at, stageCloned: stage.cloned } : {}),
+        ...(verified
+          ? { reused: verified.reused ?? [], moved: verified.moved ?? [], probed: verified.probed ?? [] }
+          : {}),
+      }
+    : null;
 
 const stamp = {
   gate: "verify",
