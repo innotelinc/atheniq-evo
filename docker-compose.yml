@@ -190,8 +190,12 @@ services:
   # registrar.atheniq.institute, one process. Host routing means the edge must
   # preserve the Host header and terminate TLS for both names.
   institution:
+    # Built from the repository root, not ./apps/institution: the image's first
+    # stage fetches the pinned upstreams and runs the suite, so a local build is
+    # the same gated image the Coolify deploy ships.
     build:
-      context: ./apps/institution
+      context: .
+      dockerfile: apps/institution/Dockerfile
     restart: unless-stopped
     env_file: .env
     environment:

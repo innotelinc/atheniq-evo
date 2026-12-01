@@ -33,7 +33,7 @@ services:
     # pin or a patch that no longer applies fails the deploy instead of shipping.
     build:
       context: .
-      dockerfile: deploy/coolify/institution.Dockerfile
+      dockerfile: apps/institution/Dockerfile
     restart: unless-stopped
     depends_on:
       data-init:

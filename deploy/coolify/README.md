@@ -87,7 +87,7 @@ host port `8098`, and NPM proxy hosts **412** (the two `innotel.site` names),
 5. Save, then review the rendered Compose content.
 
 The build context is the repository root, and the Dockerfile is
-`deploy/coolify/institution.Dockerfile`; there is no separate image registry
+`apps/institution/Dockerfile`; there is no separate image registry
 step. Coolify builds the image from the repository on each deploy.
 
 **The build verifies the pins before it produces a deployable image.** Its first

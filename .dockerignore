@@ -1,5 +1,5 @@
 # The Coolify image builds from the repository root so its verify stage can run
-# scripts/bootstrap.sh (deploy/coolify/institution.Dockerfile), so the build
+# scripts/bootstrap.sh (apps/institution/Dockerfile), so the build
 # context must not carry the working copy's clones, dependencies or secrets.
 .git
 node_modules

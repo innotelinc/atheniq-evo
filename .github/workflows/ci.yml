@@ -147,9 +147,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Built from the repository root with the same file Coolify uses, so this
+      # job runs the deploy gate: bootstrap the pinned upstreams, then the suite.
       - name: Build and start the image
         run: |
-          docker build --tag atheniq-institution:ci apps/institution
+          docker build --tag atheniq-institution:ci -f apps/institution/Dockerfile .
           docker run --detach --name atheniq-institution \
             --publish 8080:8080 \
             --env SESSION_SECRET="$(node -e 'console.log(require("node:crypto").randomBytes(32).toString("hex"))')" \
