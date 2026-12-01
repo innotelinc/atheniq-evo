@@ -35,6 +35,15 @@
 #   docker compose build institution      # docker-compose.yml, -f *.coolify.yml
 FROM node:22-alpine AS upstreams
 
+# Nothing here may depend on a build-time variable. The Coolify panel rewrites
+# this Dockerfile with an `ARG <NAME>` line after every FROM for each build-time
+# variable when its Build arguments setting is "Inject build args automatically",
+# and a declared ARG is part of BuildKit's cache key even when no instruction
+# reads it — so one value that moved between deploys re-ran this stage, and with
+# it all four clones. The resource is set to "Managed manually in Dockerfile" and
+# this file declares no ARG; the --build-arg flags the panel still passes are
+# inert without a declaration to receive them.
+#
 # bootstrap.sh is bash and clones with git; the alpine base ships neither.
 RUN apk add --no-cache git bash
 
