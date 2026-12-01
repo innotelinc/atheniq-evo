@@ -122,7 +122,11 @@ OPENMAIC_FRAME_ANCESTORS="https://registrar.atheniq.institute"   # OpenMAIC buil
 # The catalog's one owner, and the links that point at the records console.
 INSTITUTION_CONSOLE_URL="https://registrar.atheniq.institute"
 CONSOLE_BASE_URL="https://console.atheniq.institute"
-CREDENTIAL_VERIFY_URL="https://console.atheniq.institute/verify"
+# Not a link any more: /verify answers from the institution's own register, and
+# this is only the fallback for an id that register does not hold. Leave it empty
+# until there is a service that answers without a session — console.atheniq.institute
+# sits behind Authentik, so as a fallback it hands a verifier a login wall.
+CREDENTIAL_VERIFY_URL=""
 ```
 
 Compose defaults `TRUST_PROXY` to true: the service is published through the
