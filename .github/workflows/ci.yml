@@ -147,11 +147,25 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: docker/setup-buildx-action@v3
+
       # Built from the repository root with the same file Coolify uses, so this
-      # job runs the deploy gate: bootstrap the pinned upstreams, then the suite.
-      - name: Build and start the image
+      # job runs the deploy gate: the pinned upstreams, the patches, then the
+      # suite. The clones are a stage keyed on upstream.lock.json alone, so the
+      # layer cache is what keeps this job from refetching Open edX on every
+      # push; `mode=max` exports the intermediate stages that make that work.
+      - name: Build the image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: apps/institution/Dockerfile
+          tags: atheniq-institution:ci
+          load: true
+          cache-from: type=gha,scope=institution
+          cache-to: type=gha,mode=max,scope=institution
+
+      - name: Start the image
         run: |
-          docker build --tag atheniq-institution:ci -f apps/institution/Dockerfile .
           docker run --detach --name atheniq-institution \
             --publish 8080:8080 \
             --env SESSION_SECRET="$(node -e 'console.log(require("node:crypto").randomBytes(32).toString("hex"))')" \
@@ -159,6 +173,13 @@ jobs:
             --env REGISTRAR_EMAIL=registrar@ci.example \
             --env COOKIE_SECURE=true \
             atheniq-institution:ci
+
+      # The image stamps what the gate proved; if it is missing, the gate did
+      # not run and the container would have refused to start in production.
+      - name: The gate's stamp is in the image
+        run: |
+          docker run --rm --entrypoint node atheniq-institution:ci \
+            -e "const s=require('/app/build/build-info.json'); if (s.gate!=='verify'||s.tests.fail!==0) process.exit(1); console.log('gate', s.gate, s.tests.pass+'/'+s.tests.tests)"
 
       - name: Wait for /health
         run: |

@@ -101,29 +101,56 @@ pin, or a failing test exits non-zero and the deploy fails with no new image.
 What that looks like in the build log — success:
 
 ```
-  openedx-platform: cloning 9c3de308c734
-  ...
+  openedx-platform: already at 9c3de308c734
+  OpenMAIC: already at 79f4115f8480
+  signara: already at dbc7d260deef
+  atheniq-console: already at 48cc22c48653
   OpenMAIC: applied 0001-atheniq-classroom-integration.patch
 # tests 154
 # suites 17
-build-stamp: 154/154 tests passed, 4 pins, sources sha256:b880603015f9…
+build-stamp: 154/154 tests passed, 4 pins, sources sha256:…
 ```
+
+On a cold cache the same four lines read `cloning <commit>` instead, and the
+build takes the extra minute. Both are the same gate: `verify` re-checks every
+clone against `upstream.lock.json` and fetches any tree that is not at its pin,
+so a cached clone can never stand in for a pin the remote has moved.
 
 and the failure to stop on:
 
 ```
   OpenMAIC: 0001-atheniq-classroom-integration.patch does NOT apply — the upstream commit moved
-ERROR: failed to build: failed to solve: process "/bin/sh -c bash scripts/bootstrap.sh" did not complete successfully: exit code: 1
+ERROR: failed to build: failed to solve: process "/bin/bash -o pipefail -c bash scripts/bootstrap.sh" did not complete successfully: exit code: 1
 ```
 
-The cost is a bootstrap and a suite run on effectively every deploy: `apps`,
-`scripts`, `patches` and `upstream.lock.json` are all build inputs, so any change
-to them invalidates the stage. Measured on a workstation — 34 s to fetch and patch
-all four upstreams (shallow fetches of one commit each; Open edX is the monolith
-that dominates it) and 10 s for the 154 tests. Nothing from the verify stage
-ships except its record: the runtime stage copies `apps/institution`, plus
-`/app/build/upstream.lock.json` — the pins the suite actually ran against — and
-`/app/build/build-info.json`, the stamp described below.
+### The fetch is cached; the check is not
+
+The four clones are their own stage (`upstreams`) whose only inputs are
+`upstream.lock.json` and `scripts/bootstrap.sh`. Nothing under `apps/`,
+`patches/` or `packages/` is an input to it, so a change to the site, a patch or
+the suite reuses the clones instead of fetching Open edX again. `verify` then
+runs `bootstrap.sh` as before — `already at <commit>` for each clone, patch,
+suite — so the gate is the same one, minus its slowest network step. Local
+`docker compose build institution` and CI's image job both get this from the
+builder cache; CI exports the intermediate stages (`type=gha,mode=max`) so the
+clones survive between runners.
+
+Measured on one workstation, same Docker and same tree, with a change to
+`apps/institution/src`:
+
+| Build | Wall clock | Clone lines | Suite |
+| --- | --- | --- | --- |
+| clones cached | **29 s** | 0 | 154/154 |
+| forced re-fetch (`--no-cache-filter=upstreams`, what every build used to do) | **122 s** | 4 | 154/154 |
+| nothing cached (cold) | 101 s | 4 | 154/154 |
+
+The gate still bites through the cache: corrupting the classroom patch made the
+build exit 1 in 3 s with `does NOT apply — the upstream commit moved`.
+
+Nothing from the verify stage ships except its record: the runtime stage copies
+`apps/institution`, plus `/app/build/upstream.lock.json` — the pins the suite
+actually ran against — and `/app/build/build-info.json`, the stamp described
+below.
 
 ### Did the deploy actually build?
 

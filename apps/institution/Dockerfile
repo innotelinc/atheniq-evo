@@ -1,17 +1,26 @@
-# The institution image: one file, two stages, built from the repository root.
+# The institution image: one file, three stages, built from the repository root.
 #
-# `verify` is the gate the deploy depends on. It fetches the four upstreams at
-# the commits in upstream.lock.json, applies the integration patches, and runs
-# the suite. Coolify never runs `npm test` on its own, so without this stage a
-# stale pin, a patch that no longer applies at the pin, or a failing test still
-# reaches production as a running container. Either step exiting non-zero fails
-# the build, and a failed build is no image.
+# `upstreams` is the four pinned repositories and nothing else: the only inputs
+# are upstream.lock.json and the script that reads it, so a change to the app,
+# the patches or the suite reuses these clones instead of fetching Open edX
+# again. It is the slow half of the gate (measured below), which is why it is a
+# stage of its own rather than a step inside `verify`.
+#
+# `verify` is the gate the deploy depends on. It takes those clones, re-checks
+# every one of them against the lock file (a clone that is not at its pin is
+# fetched, so a cache can never silently stand in for a pin the remote moved),
+# applies the integration patches, and runs the suite. Coolify never runs
+# `npm test` on its own, so without this stage a stale pin, a patch that no
+# longer applies at the pin, or a failing test still reaches production as a
+# running container. Either step exiting non-zero fails the build, and a failed
+# build is no image.
 #
 # It also leaves a stamp (`build/build-info.json`) of what it verified: the pins
-# it cloned, the suite counts, and a digest of the sources. The runtime stage
-# copies that stamp and `/health` serves it, so a deployment can be checked from
-# outside — a stamp with counts in it is proof this stage ran in the image that
-# is answering, and an unchanged stamp after a deploy is proof it did not build.
+# it tested against, the suite counts, and a digest of the sources. The runtime
+# stage copies that stamp and `/health` serves it, so a deployment can be checked
+# from outside — a stamp with counts in it is proof this stage ran in the image
+# that is answering, and an unchanged stamp after a deploy is proof it did not
+# build. A production container refuses to start without one.
 #
 # `runtime` is the deployed image. It depends on `verify` — the COPY --from
 # below — which is also what keeps the gate in the build at all: BuildKit only
@@ -22,9 +31,22 @@
 # scripts, patches and lock file, not just the app:
 #   docker build -f apps/institution/Dockerfile .
 #   docker compose build institution      # docker-compose.yml, -f *.coolify.yml
-FROM node:22-alpine AS verify
+FROM node:22-alpine AS upstreams
 
 # bootstrap.sh is bash and clones with git; the alpine base ships neither.
+RUN apk add --no-cache git bash
+
+WORKDIR /src
+
+# Only what `bootstrap.sh --fetch` reads. Nothing under apps/, patches/ or
+# packages/ belongs here: adding any of it would re-clone on every code change.
+COPY upstream.lock.json ./
+COPY scripts/bootstrap.sh ./scripts/bootstrap.sh
+
+RUN bash scripts/bootstrap.sh --fetch
+
+FROM node:22-alpine AS verify
+
 RUN apk add --no-cache git bash
 
 # The suite's output is kept as well as printed, so the stamp can quote its
@@ -34,6 +56,11 @@ SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
 WORKDIR /src
 RUN mkdir -p /src/build
+
+# The clones, already checked out at their pins. bootstrap.sh still runs below
+# and prints `already at <commit>` for each one, so the gate below is the same
+# check it always was — it just does not have to fetch to perform it.
+COPY --from=upstreams /src/upstream ./upstream
 
 # The suites import `node:` builtins and relative paths only, so there is nothing
 # to install first: `npm test` reads these files as they are.

@@ -161,7 +161,7 @@ patches/
 deploy/
   openmaic/             OmniRoute model config
   openedx/              LMS settings (YAML, mounted) and the service-user script
-scripts/bootstrap.sh    fetch pinned upstreams, apply patches, check they still apply
+scripts/bootstrap.sh    fetch pinned upstreams (--fetch), apply patches, check they still apply (--check)
 upstream.lock.json      the four repositories and the exact commits
 docs/                   architecture, contract, runbook, institution, cutover
 ```
