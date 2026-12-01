@@ -37,6 +37,7 @@ import {
   verifySession,
 } from "./auth.ts";
 import type { InstitutionConfig } from "./config.ts";
+import { readBuildStamp } from "./build-info.ts";
 import { fetchTranscript } from "./bridge.ts";
 import { createMailer, type Mailer } from "./mail.ts";
 import type { Registry } from "./registry.ts";
@@ -1345,19 +1346,4 @@ function send(response: ServerResponse, reply: Reply, method: string): void {
 function log(line: string): void {
   if (process.env.NODE_ENV === "test") return;
   console.log(line);
-}
-
-/**
- * What the image's verify stage recorded (scripts/build-stamp.mjs). Absent when
- * the file is not there — a local checkout, or a container built without the
- * gate — and then `/health` says nothing about a build rather than inventing one.
- */
-function readBuildStamp(): Record<string, unknown> | null {
-  try {
-    const raw = readFileSync(new URL("../build/build-info.json", import.meta.url), "utf8");
-    const parsed = JSON.parse(raw) as unknown;
-    return typeof parsed === "object" && parsed !== null ? (parsed as Record<string, unknown>) : null;
-  } catch {
-    return null;
-  }
 }

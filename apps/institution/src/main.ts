@@ -23,6 +23,7 @@ import { CredentialRegister, CredentialRegisterError } from "./credentials.ts";
 import { Registry } from "./registry.ts";
 import { createMailer } from "./mail.ts";
 import { createInstitutionServer } from "./server.ts";
+import { readBuildStamp } from "./build-info.ts";
 
 function fail(message: string): never {
   console.error(`atheniq-institution: ${message}`);
@@ -30,6 +31,17 @@ function fail(message: string): never {
 }
 
 async function main(): Promise<void> {
+  // The gate is in the image build, and this is what makes it unskippable: an
+  // image assembled without the verify stage has no stamp, and in production
+  // that is a reason to refuse to start rather than to serve admissions and
+  // certificates from pins nobody tested.
+  const stamp = readBuildStamp();
+  if (process.env.NODE_ENV === "production" && !stamp) {
+    fail(
+      "this image carries no verify stamp, so its pins and suite were never run: build it with `docker build -f apps/institution/Dockerfile .` (deploy/coolify/README.md)",
+    );
+  }
+
   const dataDir = institutionDataDir(process.env);
   let record: SetupRecord | null;
   try {
@@ -111,6 +123,11 @@ async function main(): Promise<void> {
     const counts = catalog.summary();
     console.log(`  catalog    ${counts.courses} courses (${counts.published} published, ${counts.draft} draft)`);
     console.log(`  register   ${credentials.size} credential record${credentials.size === 1 ? "" : "s"} for verification`);
+    if (stamp) {
+      console.log(
+        `  build      verify gate passed ${stamp.builtAt} (${stamp.tests.pass}/${stamp.tests.tests} tests, ${Object.keys(stamp.pins).length} pins, ${stamp.sources.slice(0, 19)}…)`,
+      );
+    }
     if (config.seedDemo) console.log("  data       demonstration records seeded (INSTITUTION_SEED_DEMO)");
   });
 

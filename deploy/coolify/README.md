@@ -152,6 +152,14 @@ curl -fsS https://atheniq.institute/health | node -e \
 summary or reports a failure, so a stamp cannot be fabricated by a green build
 of a red suite.
 
+**A production image without a stamp does not start.** `src/main.ts` exits 78
+with `this image carries no verify stamp, so its pins and suite were never run`
+when `NODE_ENV=production` and `/app/build/build-info.json` is absent or is not a
+verify stamp. So the gate cannot be bypassed by deploying some other image: it
+would either fail to start (Coolify shows the container restarting) or serve a
+stamp naming the pins and counts it was built with. Local `node src/main.ts` runs
+are unaffected, because they are not production.
+
 ## 2. Set the environment
 
 Set these in the resource's **Environment Variables** before the first deploy.
