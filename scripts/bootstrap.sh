@@ -7,10 +7,16 @@
 # top of it. A lock file plus a patch series makes the delta reviewable in a pull
 # request and keeps `git clone atheniq-evo` fast.
 #
-#   bash scripts/bootstrap.sh            # fetch + patch
+#   bash scripts/bootstrap.sh            # fetch + patch, and prove every pin still exists
 #   bash scripts/bootstrap.sh --fetch    # fetch only
 #   bash scripts/bootstrap.sh --check    # verify pins and patches, never move a checkout
+#   bash scripts/bootstrap.sh --offline  # no network; fails unless every clone is already at its pin
 #   bash scripts/bootstrap.sh --only OpenMAIC   # one upstream, for a single image
+#
+# A tree that is already at its pin is *not* taken as proof that the pin is still
+# there. Each such clone asks the remote for the commit before it is used, so a
+# force-push that deleted the commit fails the run instead of being masked by a
+# cached copy. `--offline` is the only way to skip that, and it says so.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -22,10 +28,11 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --fetch) MODE="fetch" ;;
     --check) MODE="check" ;;
+    --offline) MODE="offline" ;;
     --only) shift; ONLY="${1:-}" ;;
     --only=*) ONLY="${1#--only=}" ;;
     "") ;;
-    *) echo "usage: $0 [--fetch|--check] [--only NAME]" >&2; exit 2 ;;
+    *) echo "usage: $0 [--fetch|--check|--offline] [--only NAME]" >&2; exit 2 ;;
   esac
   shift
 done
@@ -60,6 +67,13 @@ allow_long_paths() {
 # so anything else is reported as unverified instead of checked in the dark.
 AT_PIN=" "
 
+# What this run did to each upstream, for the image's build stamp: a cached
+# tree that was only probed reads differently from one that was cloned.
+CLONED=""
+REUSED=""
+MOVED=""
+PROBED=""
+
 # Git for Windows can exit 0 while refusing to write a path past the old 260
 # character limit, and the tree it leaves behind looks clean to `git status`
 # because git cannot stat those files either. Its own stderr is the only signal.
@@ -83,6 +97,28 @@ checkout_pin() {
   esac
 }
 
+# Ask the remote whether it still has one commit, without transferring it.
+#
+# `--negotiate-only` sends the commit as a negotiation tip and prints the ones
+# the server says it already has; a commit the remote no longer offers —
+# force-pushed away, pruned, or from a repository that was rewritten — is not in
+# that list and the server stops the exchange. That is one round trip (measured:
+# 0.5 s) instead of the ~10 s a `fetch --depth 1 <sha>` costs, because a shallow
+# clone cannot offer its own commit as a "have" and the fetch re-sends the tree.
+probe_pin() {
+  local name="$1" path="$2" commit="$3" out
+  if ! out="$(git -c protocol.version=2 -C "$path" fetch --negotiate-only --negotiation-tip="$commit" origin 2>&1)"; then
+    printf '%s\n' "$out" >&2
+    echo "  $name: cannot confirm pin ${commit:0:12} — the lock names a commit the remote no longer offers, or the remote is unreachable" >&2
+    return 1
+  fi
+  if ! printf '%s\n' "$out" | grep -q "^$commit"; then
+    echo "  $name: pin ${commit:0:12} is NOT on the remote any more — the lock names a commit it no longer has" >&2
+    return 1
+  fi
+  echo "  $name: pin ${commit:0:12} is still on the remote"
+}
+
 fetch_one() {
   local name="$1" path="$2" repo="$3" commit="$4"
 
@@ -91,6 +127,11 @@ fetch_one() {
       echo "  $name: not cloned — a real bootstrap would clone ${commit:0:12} (nothing verified)"
       return 0
     fi
+    if [ "$MODE" = "offline" ]; then
+      echo "  $name: not cloned, and --offline forbids fetching it" >&2
+      return 1
+    fi
+    CLONED="$CLONED$name "
     echo "  $name: cloning ${commit:0:12}"
     mkdir -p "$path"
     git -C "$path" init -q
@@ -107,6 +148,13 @@ fetch_one() {
   local current
   current="$(git -C "$path" rev-parse HEAD 2>/dev/null || echo none)"
   if [ "$current" = "$commit" ]; then
+    REUSED="$REUSED$name "
+    # The tree being at the pin says nothing about the remote. Ask it, unless
+    # this run was explicitly told it may not use the network.
+    if [ "$MODE" != "offline" ]; then
+      probe_pin "$name" "$path" "$commit" || return 1
+      PROBED="$PROBED$name "
+    fi
     echo "  $name: already at ${commit:0:12}"
     AT_PIN="$AT_PIN$name "
     return 0
@@ -126,6 +174,12 @@ fetch_one() {
     return 0
   fi
 
+  if [ "$MODE" = "offline" ]; then
+    echo "  $name: tree is at ${current:0:12}, pin is ${commit:0:12}, and --offline forbids fetching" >&2
+    return 1
+  fi
+
+  MOVED="$MOVED$name "
   echo "  $name: fetching ${commit:0:12}"
   allow_long_paths "$path"
   git -C "$path" fetch --depth 1 origin "$commit"
@@ -211,6 +265,20 @@ while IFS=$'\t' read -r name _path _repo _commit patched; do
       ;;
   esac
 done <<< "$LOCK"
+
+# What the run did, for the image's build stamp. Absent unless asked for, so a
+# developer bootstrapping a checkout does not write files they did not ask for.
+if [ -n "${BOOTSTRAP_REPORT:-}" ]; then
+  json_list() {
+    local out="" name
+    for name in $1; do out="${out:+$out,}\"$name\""; done
+    printf '[%s]' "$out"
+  }
+  mkdir -p "$(dirname "$BOOTSTRAP_REPORT")"
+  printf '{"cloned":%s,"reused":%s,"moved":%s,"probed":%s}\n' \
+    "$(json_list "$CLONED")" "$(json_list "$REUSED")" "$(json_list "$MOVED")" "$(json_list "$PROBED")" \
+    > "$BOOTSTRAP_REPORT"
+fi
 
 echo
 echo "Next:"

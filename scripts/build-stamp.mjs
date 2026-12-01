@@ -90,6 +90,22 @@ if (existsSync(testLog)) {
 const lock = JSON.parse(readFileSync(join(ROOT, "upstream.lock.json"), "utf8"));
 const pins = Object.fromEntries((lock.upstreams ?? []).map((upstream) => [upstream.name, upstream.commit]));
 
+/**
+ * What the gate did to each upstream, written by bootstrap.sh under
+ * BOOTSTRAP_REPORT: `reused` came from the layer cache and was probed on the
+ * remote, `cloned` and `moved` reached the network. The stamp carries it so a
+ * deploy can say whether the build reused the clones without reading a log.
+ */
+function cloneReport() {
+  const file = join(ROOT, "build/bootstrap.json");
+  if (!existsSync(file)) return null;
+  try {
+    return JSON.parse(readFileSync(file, "utf8"));
+  } catch {
+    return null;
+  }
+}
+
 if (!tests || tests.tests === null) {
   console.error(`build-stamp: ${testLog} has no test summary — the suite did not run`);
   process.exit(1);
@@ -99,12 +115,15 @@ if (tests.fail !== 0) {
   process.exit(1);
 }
 
+const clones = cloneReport();
+
 const stamp = {
   gate: "verify",
   builtAt: new Date().toISOString(),
   node: process.version,
   tests,
   pins,
+  ...(clones ? { clones } : {}),
   sources: `sha256:${sources.digest("hex")}`,
 };
 

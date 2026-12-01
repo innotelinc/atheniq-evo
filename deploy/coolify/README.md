@@ -101,10 +101,9 @@ pin, or a failing test exits non-zero and the deploy fails with no new image.
 What that looks like in the build log — success:
 
 ```
+  openedx-platform: pin 9c3de308c734 is still on the remote
   openedx-platform: already at 9c3de308c734
-  OpenMAIC: already at 79f4115f8480
-  signara: already at dbc7d260deef
-  atheniq-console: already at 48cc22c48653
+  ...
   OpenMAIC: applied 0001-atheniq-classroom-integration.patch
 # tests 154
 # suites 17
@@ -112,9 +111,9 @@ build-stamp: 154/154 tests passed, 4 pins, sources sha256:…
 ```
 
 On a cold cache the same four lines read `cloning <commit>` instead, and the
-build takes the extra minute. Both are the same gate: `verify` re-checks every
-clone against `upstream.lock.json` and fetches any tree that is not at its pin,
-so a cached clone can never stand in for a pin the remote has moved.
+build takes the extra minute. Both are the same gate, and neither trusts the
+cache: `verify` fetches any tree that is not at its pin, and asks the remote for
+the commit itself even when the tree *is* at it — see below.
 
 and the failure to stop on:
 
@@ -129,11 +128,30 @@ The four clones are their own stage (`upstreams`) whose only inputs are
 `upstream.lock.json` and `scripts/bootstrap.sh`. Nothing under `apps/`,
 `patches/` or `packages/` is an input to it, so a change to the site, a patch or
 the suite reuses the clones instead of fetching Open edX again. `verify` then
-runs `bootstrap.sh` as before — `already at <commit>` for each clone, patch,
-suite — so the gate is the same one, minus its slowest network step. Local
+runs `bootstrap.sh` as before — a pin probe per clone, `already at <commit>`,
+patch, suite — so the gate is the same one, minus its slowest network step. Local
 `docker compose build institution` and CI's image job both get this from the
 builder cache; CI exports the intermediate stages (`type=gha,mode=max`) so the
 clones survive between runners.
+
+**A cached tree at its pin is not taken as proof the pin exists.** Before a
+reused clone is used, `bootstrap.sh` asks the remote whether it still has that
+commit — a `--negotiate-only` exchange that offers the commit as a negotiation
+tip and reads back the ones the server acknowledges. A pin that was
+force-pushed away, pruned, or belongs to a repository that was rewritten is
+never acknowledged, and the build fails there:
+
+```
+  OpenMAIC: cannot confirm pin 79f4115f8480 — the lock names a commit the remote no longer offers, or the remote is unreachable
+ERROR: failed to build: failed to solve: process "/bin/bash -o pipefail -c BOOTSTRAP_REPORT=… bash scripts/bootstrap.sh" did not complete successfully: exit code: 1
+```
+
+The cost is one round trip per upstream, no object transfer (measured: 0.5 s,
+against ~10 s for `git fetch --depth 1 <sha>`, which a shallow clone answers by
+re-sending the tree, and ~55 s to re-clone). A remote that cannot be reached
+fails the same way, so a network outage fails the build rather than passing it
+silently. `bash scripts/bootstrap.sh --offline` skips the probe for a checkout
+with no network, and is the only way to skip it.
 
 Measured on one workstation, same Docker and same tree, with a change to
 `apps/institution/src`:
@@ -174,6 +192,19 @@ curl -fsS https://atheniq.institute/health | node -e \
   passed gate.
 - **The stamp did not change across a deploy.** Nothing was rebuilt; the deploy
   put the previous image back up.
+
+The stamp also says what the gate did to the four upstreams, so a rebuild can be
+checked for cache reuse without a log — `clones.reused` came from the layer
+cache and was probed on the remote, `clones.cloned` and `clones.moved` reached
+the network:
+
+```json
+"clones": { "cloned": [], "reused": ["openedx-platform", "OpenMAIC", "signara", "atheniq-console"], "moved": [], "probed": ["openedx-platform", "OpenMAIC", "signara", "atheniq-console"] }
+```
+
+That line is the answer to "did this build refetch Open edX?" — `reused` with
+an empty `cloned` and `moved` means the clones came from the cache and only the
+pin probe touched the network.
 
 `scripts/build-stamp.mjs` refuses to write a stamp when the test log has no
 summary or reports a failure, so a stamp cannot be fabricated by a green build

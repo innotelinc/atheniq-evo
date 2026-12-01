@@ -7,9 +7,11 @@
 # stage of its own rather than a step inside `verify`.
 #
 # `verify` is the gate the deploy depends on. It takes those clones, re-checks
-# every one of them against the lock file (a clone that is not at its pin is
-# fetched, so a cache can never silently stand in for a pin the remote moved),
-# applies the integration patches, and runs the suite. Coolify never runs
+# every one of them against the lock file, applies the integration patches, and
+# runs the suite. The re-check includes the network: a clone that is not at its
+# pin is fetched, and a clone that *is* at its pin still asks the remote for that
+# commit, so a force-push that deleted the pin fails the build instead of being
+# hidden by the cached copy. Coolify never runs
 # `npm test` on its own, so without this stage a stale pin, a patch that no
 # longer applies at the pin, or a failing test still reaches production as a
 # running container. Either step exiting non-zero fails the build, and a failed
@@ -70,7 +72,9 @@ COPY patches ./patches
 COPY apps ./apps
 COPY packages ./packages
 
-RUN bash scripts/bootstrap.sh
+# BOOTSTRAP_REPORT records which upstreams were cloned, reused or moved, so the
+# stamp can say whether a build reused the cache — visible on /health.
+RUN BOOTSTRAP_REPORT=/src/build/bootstrap.json bash scripts/bootstrap.sh
 RUN npm test 2>&1 | tee /src/build/test.log
 RUN node scripts/build-stamp.mjs --test-log /src/build/test.log --out /src/build/build-info.json
 
