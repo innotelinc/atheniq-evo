@@ -328,6 +328,22 @@ const composeDomains = [{ name: 'institution', domain: domains.join(',') }];
 await call('PATCH', `/applications/${appUuid}`, { docker_compose_domains: composeDomains });
 if (!DRY) console.log('  set on the `institution` service, internal port 8080');
 
+// ── 6b. keep the panel out of the Dockerfile ───────────────────────────────
+// A declared ARG is part of BuildKit's cache key, so a build-time variable the
+// panel injects re-runs the stage it lands in — including the clone stage — and
+// every deploy refetches the upstreams. This image reads every setting at run
+// time and declares no ARG, so the injection can stay off.
+step('Build arguments → managed in the Dockerfile');
+if (!DRY) {
+  const current = await call('GET', `/applications/${appUuid}`);
+  if (current?.settings?.inject_build_args_to_dockerfile === false) {
+    console.log('  inject_build_args_to_dockerfile: already off');
+  } else {
+    await call('PATCH', `/applications/${appUuid}`, { inject_build_args_to_dockerfile: false });
+    console.log('  inject_build_args_to_dockerfile: off');
+  }
+}
+
 // ── 7. deploy ──────────────────────────────────────────────────────────────
 step('Deploy');
 const deploy = await call('POST', `/deploy?uuid=${encodeURIComponent(appUuid)}&force=false`);

@@ -134,16 +134,33 @@ patch, suite — so the gate is the same one, minus its slowest network step. Lo
 builder cache; CI exports the intermediate stages (`type=gha,mode=max`) so the
 clones survive between runners.
 
-**Coolify on i2 does not reuse them.** Measured on 1 Dec 2026 over five
-deployments of this resource: every build cloned all four upstreams, including
-the two whose only changed files were `apps/institution/Dockerfile` and
-`scripts/build-stamp.mjs` — neither is an input to the clone stage. Each took
-96–100 s from the deployment record's `created_at` to `deploy_started_at`, and
-the stamp's `clones.stageAt` landed 36–41 s before `builtAt` every time, so the
-clones were fetched by that build. On i2 the stage split therefore buys nothing
-and a deploy costs a fresh clone; the stamp is how that is checked, because the
-build log needs a token with `read:sensitive` (the one described in §0 does not
-have it).
+**What broke it on i2, and the setting that fixes it.** Until 1 Dec 2026 every
+deploy of this resource cloned all four upstreams, including builds whose only
+changed files were `apps/institution/Dockerfile` and `scripts/build-stamp.mjs` —
+neither is an input to the clone stage. The cause was the application's **Build
+arguments** setting, left on its default *Inject build args automatically*:
+before a compose build, Coolify 4.7.10 rewrites the Dockerfile
+(`modify_dockerfiles_for_compose()`) and inserts `ARG <NAME>` after every `FROM`
+for each build-time variable, then passes `--build-arg <NAME>` for each. A
+declared `ARG` is part of BuildKit's cache key even when no instruction reads it,
+so a value that moves between deploys re-runs every stage after it — the clone
+stage included. Measured on one machine: an `ARG` whose value changed re-ran a
+following `RUN` that never mentions it, while the same `--build-arg` with no
+declaration to receive it was ignored and the layer stayed cached, even after the
+declaration was removed from an already-built image.
+
+This resource now has **Build arguments → Managed manually in Dockerfile**
+(`inject_build_args_to_dockerfile: false`), and `scripts/coolify-deploy.mjs` puts
+it back if it is ever turned on. The Dockerfile declares no `ARG`, so the
+`--build-arg` flags the panel still passes are inert, and nothing is lost: this
+image reads every setting at run time.
+
+Measured after the change: a deploy whose only change was
+`apps/institution/Dockerfile` produced a stamp at `07:50:11` from clones fetched
+at `07:28:18` — the clone stage was reused and only `verify` ran — and took 40 s
+from the record's `created_at` to `deploy_started_at`, against 96–100 s for every
+build before it. Both numbers come from the deployment records and the stamp, not
+from a build log: the token in §0 cannot read logs (`read:sensitive`).
 
 **A cached tree at its pin is not taken as proof the pin exists.** Before a
 reused clone is used, `bootstrap.sh` asks the remote whether it still has that
