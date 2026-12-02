@@ -69,8 +69,8 @@ before it reaches the app. Two callers can never have one, and both of their pat
 | `^/api/mobile/` | the app, for every request it makes | **The app does not work at all.** Sign-in, catalog, lessons, progress, certificates, the coach and the premium routes all live under this prefix, so every call is answered with Authentik's sign-in page and no learner gets past the first screen. |
 
 That host is the one in the app's `EXPO_PUBLIC_API_BASE` and in the webhook URL:
-`console.atheniq.institute`, which the 1.2.0 build names
-(`patches/atheniq-console/0006-app-on-the-console-host.patch`). It resolves and
+`console.atheniq.institute`, which the build names
+(`EXPO_PUBLIC_API_BASE` in `mobile/eas.json`). It resolves and
 answers: a Technitium A record to `73.68.203.71`, NPM proxy host 443 to
 `192.168.1.59:8091`, its own Let's Encrypt certificate (213) and a callback on
 the Authentik provider `classroom`. Since 30 Nov 2026 `registrar.atheniq.institute` serves the
@@ -185,9 +185,8 @@ Mobile build (public keys, baked in at build time — never secrets):
 
 Store products, the RevenueCat project, the webhook URL, App Review notes and
 the submission checklist are in
-`upstream/atheniq-console/mobile/store/premium.md` (created by
-`patches/atheniq-console/0003-atheniq-plus-subscription.patch`, with the SDK pin,
-priority queue and edge checklist in `0004-plus-priority-and-sdk-pin.patch`).
+`upstream/atheniq-console/mobile/store/premium.md` (committed in that repository;
+this repo carries no patch for the console).
 
 ## Builds and submission
 

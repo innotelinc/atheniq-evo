@@ -7,8 +7,9 @@ in front of the old host, so each slice moves the surface *and* the records it
 reads into `apps/institution`, and the console stops answering that surface when
 the slice is proven.
 
-The console is `upstream/atheniq-console` (Next.js, pinned at `48cc22c4` in
-`upstream.lock.json`, patched under `patches/atheniq-console`). Measured:
+The console is `upstream/atheniq-console` (Next.js, pinned at `97b4f06b` in
+`upstream.lock.json`; its deltas are committed there, so this repo carries no
+patch for it). Measured:
 
 | Part | Size |
 | --- | --- |
@@ -33,7 +34,7 @@ Two rules, both already in `docs/institution.md`:
 Three things are load-bearing and must move inside a slice, not after it:
 
 - **Mobile clients.** `EXPO_PUBLIC_API_BASE` is baked into the app at build time
-  (`patches/atheniq-console/0006-app-on-the-console-host.patch` points it at
+  (`mobile/eas.json` points it at
   `console.atheniq.institute`). `/api/mobile/v1/**` is the only API the app has,
   and a released app cannot be redirected by an edge change.
 - **RevenueCat.** `POST /api/internal/revenuecat/webhook` is called by

@@ -157,7 +157,7 @@ apps/institution/       the university — public site, portal, console
 packages/contracts/     the wire contract, copied verbatim by both patches
 patches/
   openmaic/             identity method, completion route, reporter component
-  atheniq-console/      award service, internal API, launch route, portal button
+  atheniq-console/      empty — its deltas live in the upstream repository
 deploy/
   openmaic/             OmniRoute model config
   openedx/              LMS settings (YAML, mounted) and the service-user script

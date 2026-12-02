@@ -1,5 +1,5 @@
 {
-  "note": "The exact upstream commit each patch in patches/ was generated against. scripts/bootstrap.sh fetches these, so a checkout of atheniq-evo reproduces the estate without vendoring four repositories.",
+  "note": "The exact upstream commit every checkout is pinned to, and the one any patch was generated against. scripts/bootstrap.sh fetches these, so a checkout of atheniq-evo reproduces the estate without vendoring four repositories.",
   "contractVersion": 1,
   "upstreams": [
     {

@@ -8,7 +8,7 @@
  * record, one place to change it.
  *
  * The console exposes these two operations on one service-authenticated route
- * (`/api/internal/atheniq`), added by the console patch in `patches/`.
+ * (`/api/internal/atheniq`), committed in the console repository.
  */
 
 import { call, type Fetcher } from "../http.ts";

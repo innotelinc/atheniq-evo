@@ -67,8 +67,9 @@ The console's new middleware sends `/courses` and `/generate` to
 `INSTITUTION_CONSOLE_URL`, whose default is `https://registrar.atheniq.institute`.
 If that middleware is live while the registrar host still points at the console,
 `/courses` redirects to itself and never resolves. So the institution must
-answer at the registrar host **before** the console image carrying patch
-`0002-institution-owns-the-course-catalog` is deployed there. Steps 1–4 are in
+answer at the registrar host **before** a console whose `/courses` hands off
+there is deployed. A console built from the pinned commit already does: that
+middleware is committed in `innotelinc/atheniq-console`. Steps 1–4 are in
 that order; the console is step 5.
 
 ## 0. Prerequisites, off the edge
@@ -76,7 +77,7 @@ that order; the console is step 5.
 **The app moves with the registrar host.** The 1.2.0 build reads
 `https://console.atheniq.institute` for `EXPO_PUBLIC_API_BASE` and
 `https://atheniq.institute/privacy` for its policy
-(`patches/atheniq-console/0006-app-on-the-console-host.patch`). It used to default
+(`EXPO_PUBLIC_API_BASE` in `mobile/eas.json`). It used to default
 to the registrar name; since 30 Nov 2026 that name serves the institution, which
 has no mobile API, so a build pointed there answers every call with a sign-in
 redirect. `console.atheniq.institute` is published and its gate is open for the
@@ -358,8 +359,9 @@ pointing at the wrong origin port (`8098` on i2, `8081` on i3); a `404` on
 ## 5. Now the console
 
 The console is not part of the i2 resource, so this step runs on the i3 stack or
-wherever the console is deployed. Only now is it safe to run an image with patch
-0002 on any host whose `/courses` would land back on itself.
+wherever the console is deployed. Only now is it safe to run a console that
+hands `/courses` off upstream on any host whose `/courses` would land back on
+itself.
 
 ```bash
 INSTITUTION_CONSOLE_URL=https://registrar.atheniq.institute \
@@ -367,13 +369,13 @@ INSTITUTION_CONSOLE_URL=https://registrar.atheniq.institute \
 docker compose up -d console
 ```
 
-**The build must carry patch 0003.** The webhook route arrives with
-`patches/atheniq-console/0003-atheniq-plus-subscription.patch`; a console built
-from the pinned commit alone answers the exempted path with `404`, and the probe
+**The build must carry the webhook route**, which is committed in
+`innotelinc/atheniq-console`, so a console built from the pinned commit answers
+it; a tree older than that answers the exempted path with `404`, and the probe
 reports that path as `404` rather than `405`. On 30 Nov 2026
-`192.168.1.59:/opt/atheniq-console` was rebuilt from all six patches — the
-previous tree kept at `/opt/atheniq-console.prev-20261130T013313`, `data/`
-carried over — which is what the five passing paths below are measured against.
+`192.168.1.59:/opt/atheniq-console` was rebuilt from the six patches this repo carried at the time — the previous
+tree kept at `/opt/atheniq-console.prev-20261130T013313`, `data/` carried over —
+which is what the five passing paths below are measured against.
 
 ```bash
 curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' https://console.atheniq.institute/courses
