@@ -306,14 +306,21 @@ const have = new Map((Array.isArray(existing) ? existing : []).map((row) => [row
 for (const [key, value] of wanted) {
   if (!value) continue;
   if (have.has(key)) {
-    // Values are returned in full by this endpoint; a same-value row is left
-    // alone so re-runs do not touch a secret.
-    if (have.get(key).value === value) {
+    // Coolify hides `value` unless the token can read secrets (`read:sensitive`
+    // or root), so a key can come back with no value at all. Compare only when
+    // the value is actually there; otherwise the panel's copy is unknown and
+    // the PATCH is a blind write, not an update we can claim to have detected.
+    // Either way a same-value row is left alone so re-runs do not touch a secret.
+    const row = have.get(key);
+    const readable = typeof row.value === 'string';
+    if (readable && row.value === value) {
       console.log(`  ${key}: present, unchanged`);
       continue;
     }
     await call('PATCH', `/applications/${appUuid}/envs`, { key, value, is_preview: false });
-    console.log(`  ${key}: updated`);
+    console.log(readable
+      ? `  ${key}: updated`
+      : `  ${key}: sent (panel value not readable by this token; change unknown)`);
     continue;
   }
   await call('POST', `/applications/${appUuid}/envs`, { key, value, is_preview: false, is_buildtime: false, is_runtime: true });
