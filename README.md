@@ -154,7 +154,7 @@ apps/institution/       the university — public site, portal, console
   src/server.ts         one process, two hostnames, no framework
   src/views/            public · portal · registrar · courses
   public/               one stylesheet, one small script, no build step
-packages/contracts/     the wire contract, copied verbatim by both patches
+packages/contracts/     the wire contract, copied into the console and OpenMAIC
 patches/
   openmaic/             identity method, completion route, reporter component
   atheniq-console/      empty — its deltas live in the upstream repository
@@ -167,7 +167,7 @@ docs/                   architecture, contract, runbook, institution, cutover
 ```
 
 `upstream/` is fetched, never committed: Open edX alone is far too large to
-vendor. `upstream.lock.json` pins what the patches were generated against, and
+vendor. `upstream.lock.json` pins the commit each integration was built against, and
 `scripts/bootstrap.sh --check` tells you when an upstream has moved.
 
 ## What changed upstream
@@ -196,7 +196,7 @@ that row on every call. Set `REVENUECAT_SECRET_KEY` and
 `REVENUECAT_WEBHOOK_TOKEN` to open it — without them the paywall is closed and
 nothing is granted. The public SDK keys are build-time variables for the app.
 See `docs/monetization.md` for the flow, and
-`mobile/store/premium.md` in the console patch for products, review notes and the
+`mobile/store/premium.md` in `innotelinc/atheniq-console` for products, review notes and the
 submission checklist.
 
 ## Verification
@@ -226,9 +226,9 @@ Run: `npm run check`.
   the atomic 0600 file, scrypt hashing, the mail test, environment precedence,
   and the 404 once setup is complete.
 - **`tsc --noEmit` is clean** for the bridge and the institution.
-- **All three patches apply cleanly** to the pinned upstream commits
+- **The OpenMAIC patch applies cleanly** to its pinned upstream commit
   (`git apply --check`).
-- **The patched console builds**: `next build` exits 0, `/api/classrooms/launch`
+- **The console builds at its pinned commit**: `next build` exits 0, `/api/classrooms/launch`
   and `/api/internal/atheniq` are in the route table, and the authoring pages
   answer `308` to `INSTITUTION_CONSOLE_URL` while `/api/courses` still answers
   `200`. Run with `INSTITUTION_CONSOLE_URL=https://institution.example.test`, the

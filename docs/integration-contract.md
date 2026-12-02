@@ -1,9 +1,10 @@
 # The integration contract
 
 Everything that crosses a boundary is defined in `packages/contracts/src/index.ts`.
-Both patches copy the shapes they need; `CONTRACT_VERSION` is on every classroom
-token and every health response, so a rolling deploy can refuse a token minted by
-an older major rather than misreading it.
+The console and the OpenMAIC patch copy the shapes they need, and
+`CONTRACT_VERSION` is on every classroom token and every health response, so a
+rolling deploy can refuse a token minted by an older major rather than
+misreading it.
 
 ## Endpoints
 
@@ -112,7 +113,7 @@ OpenMAIC never holds a service token, so a compromised classroom cannot create
 classrooms or award credentials — only report a completion for the classroom its
 token names.
 
-### Console (patched)
+### Console (at the pinned commit)
 
 | Variable | Read by |
 | --- | --- |

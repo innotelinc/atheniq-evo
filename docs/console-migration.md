@@ -9,7 +9,9 @@ the slice is proven.
 
 The console is `upstream/atheniq-console` (Next.js, pinned at `97b4f06b` in
 `upstream.lock.json`; its deltas are committed there, so this repo carries no
-patch for it). Measured:
+patch for it). The sizes below were measured at `48cc22c`, the commit this port
+was scoped from — not at the pin, which moved for the 1.1.0 release — so read
+them as the shape of the job, not a current line count:
 
 | Part | Size |
 | --- | --- |

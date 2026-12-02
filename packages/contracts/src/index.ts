@@ -8,7 +8,7 @@
  *   bridge            --service call-->  console --REST------->  Signara
  *
  * Nothing here imports a runtime. Any of the four repos can copy this file
- * verbatim (the console patch and the OpenMAIC patch do) and stay in step,
+ * verbatim (the console and the OpenMAIC patch do) and stay in step,
  * because every shape is versioned and every validator is total.
  */
 

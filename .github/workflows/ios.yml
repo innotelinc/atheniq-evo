@@ -2,7 +2,7 @@ name: ios
 
 # The app is not vendored: it lives in the pinned atheniq-console upstream, so a
 # Windows checkout cannot build it. This runner bootstraps that one repository
-# and the patch series, then hands the project to EAS, which builds on Apple's
+# at its pin, then hands the project to EAS, which builds on Apple's
 # toolchain with the signing credentials the Expo account already holds.
 #
 # Before the first run, in this repository:
@@ -61,7 +61,7 @@ jobs:
 
       # Only the console is needed: Open edX, OpenMAIC and Signara do not ship
       # inside the app.
-      - name: Fetch the console and apply the patch series
+      - name: Fetch the console at its pinned commit
         working-directory: .
         env:
           UPSTREAM_TOKEN: ${{ secrets.UPSTREAM_TOKEN }}

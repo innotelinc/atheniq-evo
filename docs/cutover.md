@@ -373,7 +373,7 @@ docker compose up -d console
 `innotelinc/atheniq-console`, so a console built from the pinned commit answers
 it; a tree older than that answers the exempted path with `404`, and the probe
 reports that path as `404` rather than `405`. On 30 Nov 2026
-`192.168.1.59:/opt/atheniq-console` was rebuilt from the six patches this repo carried at the time — the previous
+`192.168.1.59:/opt/atheniq-console` was rebuilt from a console tree carrying this repo's integration changes — the previous
 tree kept at `/opt/atheniq-console.prev-20261130T013313`, `data/` carried over —
 which is what the five passing paths below are measured against.
 
@@ -491,7 +491,7 @@ The edge is the switch, and the old console is still running:
 3. The console's `/courses` will still `308` to the institution. That is a working
    redirect while the institution is up, not a loop: the loop only exists when the
    registrar host points at the console. If you need the old catalog pages back,
-   redeploy the console image built before patch 0002.
+   redeploy the console image built before the course-catalog handoff.
 
 `atheniq.institute` is its own switch. Its pre-change proxy-host record is on the
 edge at `/root/atheniq-206-20261129T022950.json` (forward `192.168.1.59:8085`);

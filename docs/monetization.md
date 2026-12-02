@@ -225,7 +225,7 @@ cannot take a payment: use a development build for sandbox purchases.
   edge, RevenueCat's events will not arrive and no phone can reach the API. This
   is the one open item outside this repository.
 - `npm run typecheck` in the console, and `tsc --noEmit` in `mobile`: both pass
-  after the patch.
+  at the pinned commit.
 - `npm run check` at the repository root covers the estate (bridge and
   institution) and `scripts/probe-edge.test.mjs`, which pins which host the
   probe asks and that it refuses to guess one — not the console or the app.

@@ -352,7 +352,7 @@ checks are complementary, and both are required.
 
 ## Deploy order for a change
 
-The three patched services and the bridge form a chain of trust:
+The patched OpenMAIC image, the console and the bridge form a chain of trust:
 
 1. **Bridge** first. It accepts the old token version (same `CONTRACT_VERSION`)
    and old callbacks, so nothing breaks while it rolls.
