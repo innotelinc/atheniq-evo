@@ -10,6 +10,12 @@ name: ios
 #   vars.EAS_PROJECT_ID      the EAS project id: npx eas-cli project:info in mobile/
 #   secrets.UPSTREAM_TOKEN   a token that can read innotelinc/atheniq-console, if private
 #
+# None of those three is set on this repository as of 1 Dec 2026: a dispatched run
+# gets as far as "Point the build at its EAS project", stops on the empty
+# vars.EAS_PROJECT_ID, and never reaches EAS. Add the variable first, then the
+# EXPO_TOKEN secret, then re-run; UPSTREAM_TOKEN is only needed if the upstream
+# clone is private.
+#
 # Apple signing (distribution certificate and App Store provisioning profile)
 # lives in EAS, not here: run `npx eas-cli credentials --platform ios` once from
 # the Expo account, and `npx eas-cli submit` works non-interactively after that.

@@ -1,46 +1,40 @@
 # atheniq-console patches
 
-One patch lives here: `0001-app-1.1.0-release.patch`.
+Nothing lives here. `upstream.lock.json` marks `atheniq-console` as
+`"patched": false`, and a bootstrap of this upstream fetches the pin and applies
+nothing.
 
-## 0001-app-1.1.0-release.patch — the app's 1.1.0 release
+## The 1.1.0 release patch is gone, on purpose
 
-| File | Change |
+`0001-app-1.1.0-release.patch` existed for about an hour: the app's release
+edits had been made inside the gitignored clone, where the next bootstrap would
+have dropped them. Rather than leave the bump in two places, the same four files
+were committed in `innotelinc/atheniq-console` as `97b4f06` ("Release the app at
+1.1.0, with the store copy to match"), the pin moved to that commit, and the
+patch was deleted:
+
+| File | In `97b4f06` |
 | --- | --- |
 | `mobile/app.json` | version `1.1.0`, iOS `buildNumber` `8`, Android `versionCode` `8` — was 1.3.0 / 7 / 7. |
-| `mobile/store/submission.json` | version `1.1.0` and the new `whatsNew` copy for the store listing. |
-| `mobile/store/premium.md` | the "App configuration" line now names build 8, not the stale build 2. |
-| `mobile/store/RELEASE-1.1.0.md` | **new** — release notes and the submission sheet: what's new, what is in the build, the build/submit commands, the release order, and what is still manual. |
+| `mobile/store/submission.json` | version `1.1.0` and the `whatsNew` copy for the listing. |
+| `mobile/store/premium.md` | the "App configuration" line names build 8. |
+| `mobile/store/RELEASE-1.1.0.md` | the release and submission sheet. |
 
-These are the only edits the release needs; the app code itself is unchanged, so
-the patch is four files and no source.
+A patch and a commit that carry the same change is the failure mode to avoid:
+the bootstrap would find the patch already applied (`--reverse --check`
+succeeds), report it as applied, and a later reader would think the delta was
+still outstanding.
 
-`upstream.lock.json` marks `atheniq-console` as `"patched": true`, which is what
-makes `scripts/bootstrap.sh` apply it. Without that flag the file is a patch
-nobody runs, and the next bootstrap re-clones `1.3.0` and the release is gone.
+## The six integration patches before it
+
+Those were absorbed into `innotelinc/atheniq-console` at `48cc22c` for the same
+reason, which is why this directory is empty between releases. New console work
+belongs in that repository, not here; a patch is for a change that has to ship
+from this repo before it can land upstream.
+
+## Checking
 
 ```bash
-bash scripts/bootstrap.sh --only atheniq-console          # fetch the pin, apply
-bash scripts/bootstrap.sh --only atheniq-console --check  # does it still apply?
+bash scripts/bootstrap.sh --only atheniq-console         # fetch the pin, no patches
+bash scripts/bootstrap.sh --only atheniq-console --check  # pins still exist
 ```
-
-The patch was generated from a worktree at the pinned commit
-`48cc22c48653d63b1b72c2853c03da77ce01bb1d`:
-
-```bash
-cd upstream/atheniq-console
-git add -N mobile/store/RELEASE-1.1.0.md
-git diff --binary -- mobile/app.json mobile/store/premium.md \
-  mobile/store/submission.json mobile/store/RELEASE-1.1.0.md \
-  > ../../patches/atheniq-console/0001-app-1.1.0-release.patch
-git reset
-```
-
-## Retiring it
-
-The six integration patches that used to live here were absorbed into
-`innotelinc/atheniq-console` at `48cc22c`, so this directory held none until the
-1.1.0 release. When this one is committed in that repository too — the version
-bump belongs there as much as here — bump `upstream.lock.json` to the new
-commit, set `"patched": false`, and delete the patch in the same commit. Keeping
-both is how a checkout ends up applying a change the upstream already carries,
-which fails the `--reverse --check` and looks like a broken pin.

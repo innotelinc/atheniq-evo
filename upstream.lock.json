@@ -30,9 +30,9 @@
       "name": "atheniq-console",
       "role": "Management console and student portal \u2014 the academic record",
       "repo": "https://github.com/innotelinc/atheniq-console.git",
-      "commit": "48cc22c48653d63b1b72c2853c03da77ce01bb1d",
+      "commit": "97b4f06bd9645e8f919074b0656f5beb8097b0ec",
       "path": "upstream/atheniq-console",
-      "patched": true
+      "patched": false
     }
   ]
 }
