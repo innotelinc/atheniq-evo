@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 # Fetch the four upstream repositories at the commits this repo was built
-# against, then apply the integration patches.
+# against, then apply the one patch series it carries (OpenMAIC's classroom
+# integration).
 #
 # Why not submodules: three of these repositories are large (Open edX is a
-# monolith), and a submodule pins a *tree*, not the patches this repo carries on
-# top of it. A lock file plus a patch series makes the delta reviewable in a pull
-# request and keeps `git clone atheniq-evo` fast.
+# monolith), and a submodule pins a *tree*, not a patch applied on top of one.
+# A lock file plus that patch keeps the delta reviewable in a pull request and
+# keeps `git clone atheniq-evo` fast.
 #
 #   bash scripts/bootstrap.sh            # fetch + patch, and prove every pin still exists
 #   bash scripts/bootstrap.sh --fetch    # fetch only

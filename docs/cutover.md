@@ -375,7 +375,7 @@ it; a tree older than that answers the exempted path with `404`, and the probe
 reports that path as `404` rather than `405`. On 30 Nov 2026
 `192.168.1.59:/opt/atheniq-console` was rebuilt from a console tree carrying this repo's integration changes — the previous
 tree kept at `/opt/atheniq-console.prev-20261130T013313`, `data/` carried over —
-which is what the five passing paths below are measured against.
+which is what the three passing paths below are measured against.
 
 ```bash
 curl -s -o /dev/null -w '%{http_code} %{redirect_url}\n' https://console.atheniq.institute/courses

@@ -68,7 +68,10 @@ Compose resource from `/docker-compose.coolify.yml` on `main` (or reuse it); set
 `SESSION_SECRET`, the registrar credentials, the real URL pair, `TRUST_PROXY` and
 `COOKIE_SECURE`; put both hostnames on the `institution` service through
 `docker_compose_domains`; then `POST /deploy`. Re-running it is safe — an
-existing project, resource and matching env var are left alone.
+existing project and resource are reused, and an env var is left alone only
+when Coolify returns its value to compare; the `write` token this procedure
+asks for cannot read values back, so with it every variable is sent again with
+the same value.
 
 `COOLIFY_SERVER` defaults to **`i2-local`**: `i3-local` is the intended
 destination, but i3's Docker 29 session dies at `exporting layers`
