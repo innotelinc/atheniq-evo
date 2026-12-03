@@ -37,11 +37,25 @@ cp deploy/coolify/.env.coolify.example .env.coolify
 ```
 
 In Coolify: **Keys & Tokens → API tokens → Create New Token**, name it
-`atheniq-deploy`, give it the `write` permission (the default `read` cannot
-deploy), and copy the value once — the UI never shows it again. Put it in
-`COOLIFY_TOKEN` and the instance URL in `COOLIFY_BASE_URL` (`https://…` or
-`http://host:8000`, without `/api/v1`). Leave `COOLIFY_SERVER_UUID` empty on a
-single-server instance.
+`atheniq-deploy`, and give it two permissions: `write` (the default `read`
+cannot deploy) and `read:sensitive`. Copy the value once — the UI never shows it
+again. Put it in `COOLIFY_TOKEN` and the instance URL in `COOLIFY_BASE_URL`
+(`https://…` or `http://host:8000`, without `/api/v1`). Leave
+`COOLIFY_SERVER_UUID` empty on a single-server instance.
+
+**What `read:sensitive` adds over a write-only token.** Coolify's
+`EnvironmentVariable` model hides `value` and `real_value` unconditionally, and
+`ApplicationsController::removeSensitiveData()` (4.7.10) re-exposes them per
+request only when `canReadResourceSecretsFromApi()` passes — `read:sensitive` or
+`root`. Without it, `GET /applications/{uuid}/envs` returns the keys and none of
+the values, so no comparison is possible; with it the same call returns the
+value of every variable, the two secrets in this file included. The same gate
+covers the resource's `dockerfile`, `docker_compose` and `docker_compose_raw`,
+the `manual_webhook_secret_*` values and `http_basic_auth_password`, and it is
+the ability `GET /applications/{uuid}/logs` requires — so build and runtime logs
+become readable too. `write:sensitive` is a different, fourth permission for
+writing those fields, and only a team admin can grant it; this procedure does
+not need it, because setting an env var is a `write`.
 
 ```bash
 git check-ignore -v .env.coolify   # must match .gitignore's `.env.*`
@@ -67,11 +81,13 @@ by `COOLIFY_SERVER`; create the `atheniq` project if absent; create the Docker
 Compose resource from `/docker-compose.coolify.yml` on `main` (or reuse it); set
 `SESSION_SECRET`, the registrar credentials, the real URL pair, `TRUST_PROXY` and
 `COOKIE_SECURE`; put both hostnames on the `institution` service through
-`docker_compose_domains`; then `POST /deploy`. Re-running it is safe — an
-existing project and resource are reused, and an env var is left alone only
-when Coolify returns its value to compare; the `write` token this procedure
-asks for cannot read values back, so with it every variable is sent again with
-the same value.
+`docker_compose_domains` and set the resource's description to what it serves
+now; then `POST /deploy`. Re-running it is safe — an existing project and
+resource are reused, and an env var is left alone when the value Coolify returns
+matches the file. That comparison needs the `read:sensitive` permission from §0:
+a write-only token gets the key back without its value, so every variable is
+re-sent and the script prints `sent (panel value not readable by this token;
+change unknown)` rather than claiming an update.
 
 `COOLIFY_SERVER` defaults to **`i2-local`**: `i3-local` is the intended
 destination, but i3's Docker 29 session dies at `exporting layers`
@@ -173,7 +189,8 @@ Measured after the change: a deploy whose only change was
 at `07:28:18` — the clone stage was reused and only `verify` ran — and took 40 s
 from the record's `created_at` to `deploy_started_at`, against 96–100 s for every
 build before it. Both numbers come from the deployment records and the stamp, not
-from a build log: the token in §0 cannot read logs (`read:sensitive`).
+from a build log: the token used for that run was write-only, and logs need
+`read:sensitive` (§0).
 
 **A cached tree at its pin is not taken as proof the pin exists.** Before a
 reused clone is used, `bootstrap.sh` asks the remote whether it still has that
