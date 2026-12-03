@@ -79,10 +79,19 @@ repository prints either value.
 prints a secret value: dry runs show `"<64 chars>"` where a secret would be.
 
 ```bash
-node scripts/coolify-deploy.mjs --init      # write .env.coolify with generated secrets
-node scripts/coolify-deploy.mjs --dry-run   # read the panel, print what would change, send none
-node scripts/coolify-deploy.mjs             # project, resource, env, domains, deploy, verify
+node scripts/coolify-deploy.mjs --init              # write .env.coolify with generated secrets
+node scripts/coolify-deploy.mjs --dry-run           # read the panel, print what would change, send none
+node scripts/coolify-deploy.mjs --allow-local-mail  # reserve-only mail: no mailboxes are created
+node scripts/coolify-deploy.mjs                     # project, resource, env, domains, deploy, verify
 ```
+
+`MAIL_PROVIDER` has no default: it is `stalwart` for real mailboxes (with
+`STALWART_URL` and `STALWART_TOKEN`), or `local`, which reserves addresses
+without creating mailboxes and is refused unless `--allow-local-mail` is passed.
+A blank or unknown value stops the run before anything is sent, because the
+image itself refuses to start on either — a deploy that got that far would only
+crash-loop. A file left at `local` by an old `--init` therefore cannot turn
+mailboxes off without saying so.
 
 What it does, in order: health-check the panel; resolve the server record named
 by `COOLIFY_SERVER`; create the `atheniq` project if absent and keep its
@@ -101,7 +110,8 @@ change unknown)` rather than claiming an update.
 
 A run does not stop at the queue. It reads `https://<INSTITUTION_ORIGIN>/health`
 before and after the deploy, then exits 1 unless the stamp is newer than the one
-that was serving and names exactly the commits in `upstream.lock.json`. A build
+that was serving, names exactly the commits in `upstream.lock.json`, and the
+`mail` it reports is the `MAIL_PROVIDER` this run set. A build
 that reused the previous image leaves `builtAt` where it was — the case "Did the
 deploy actually build?" below describes — so the script reports it as a failure
 rather than a finished deploy. `--dry-run` reads the panel for the same reason:
@@ -271,6 +281,11 @@ curl -fsS https://atheniq.institute/health | node -e \
   passed gate.
 - **The stamp did not change across a deploy.** Nothing was rebuilt; the deploy
   put the previous image back up.
+- **`mail` disagrees.** The same response serves `mail`: the provider this
+  container is using. The panel's own `MAIL_PROVIDER` is unreadable to a token
+  without `read:sensitive`, so a panel value still at `local` survives the env
+  comparison and only shows up here. The run fails when `mail` is missing or is
+  not the `MAIL_PROVIDER` in `.env.coolify`, and prints the provider it found.
 
 The stamp also says what happened to the four upstreams, which is how a build can
 be checked for cache reuse without a log:
@@ -319,7 +334,7 @@ Mark the secrets as secrets in Coolify.
 | `REGISTRAR_EMAIL` | `registrar@atheniq.institute` | Bootstrap registrar sign-in. |
 | `REGISTRAR_PASSWORD_HASH` | `scrypt$…` | Preferred. Generate it with the command below. |
 | `REGISTRAR_PASSWORD` | a 12+ character password | Alternative to the hash; remove after first boot. |
-| `MAIL_PROVIDER` | `stalwart` | `local` reserves addresses without creating mailboxes. |
+| `MAIL_PROVIDER` | `stalwart` | No default. `local` reserves addresses without creating mailboxes; the deploy script refuses it unless `--allow-local-mail`. |
 | `MAIL_DOMAIN` | `atheniq.institute` | Must exist in Stalwart; checked at startup. Use `innotel.us` if that is the mail domain. |
 | `STALWART_URL` | `https://mail.innotel.us` | Stalwart JMAP base URL; checked at startup. |
 | `STALWART_TOKEN` | `API_…` | Secret. Required with `MAIL_PROVIDER=stalwart`; checked at startup. |

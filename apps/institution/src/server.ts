@@ -1184,9 +1184,15 @@ export function createInstitutionServer(deps: ServerDeps) {
 
     if (path === "/health") {
       // The stamp is written by the image's verify stage only, so its presence
-      // says this container was built by a build that ran the gate.
+      // says this container was built by a build that ran the gate. `mail` is
+      // this container's own provider, which is what a deploy can check: the
+      // panel's MAIL_PROVIDER is unreadable to a token without `read:sensitive`.
       const build = readBuildStamp();
-      return send(response, json(200, { ok: true, service: SERVICE, ...(build ? { build } : {}) }), method);
+      return send(
+        response,
+        json(200, { ok: true, service: SERVICE, mail: config.mailProvider, ...(build ? { build } : {}) }),
+        method,
+      );
     }
     if (path === "/robots.txt") {
       const body = surface === "registrar" ? "User-agent: *\nDisallow: /\n" : "User-agent: *\nAllow: /\nDisallow: /portal\n";

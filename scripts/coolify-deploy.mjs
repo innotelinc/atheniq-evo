@@ -9,6 +9,7 @@
  *   node scripts/coolify-deploy.mjs --init      # write .env.coolify with generated secrets
  *   node scripts/coolify-deploy.mjs --dry-run   # read the panel, print what would change, write nothing
  *   node scripts/coolify-deploy.mjs             # apply, deploy, and check the image that came back
+ *   node scripts/coolify-deploy.mjs --allow-local-mail  # reserve-only mail: no mailboxes created
  *
  * Idempotent: an existing project, application and env var are reused, and a
  * re-run only updates what differs — which needs a token that can read values
@@ -105,12 +106,13 @@ if (INIT) {
     SESSION_SECRET: randomBytes(32).toString('hex'),
     REGISTRAR_EMAIL: 'registrar@atheniq.institute',
     REGISTRAR_PASSWORD: password(),
-    MAIL_PROVIDER: 'local',
+    MAIL_PROVIDER: '',
     MAIL_DOMAIN: 'atheniq.institute',
   });
   console.log(`coolify-deploy: wrote ${ENV_FILE} (mode 0600, gitignored)`);
   console.log('  generated: SESSION_SECRET (32 bytes), REGISTRAR_PASSWORD (28 chars)');
-  console.log('  still empty: COOLIFY_TOKEN — paste Coolify\'s API token there.');
+  console.log('  still empty: COOLIFY_TOKEN (paste Coolify\'s API token) and MAIL_PROVIDER');
+  console.log('    (`stalwart` for real mailboxes, or `local` — reserve-only — with --allow-local-mail).');
   process.exit(0);
 }
 
@@ -179,6 +181,26 @@ for (const key of ['SESSION_SECRET', 'REGISTRAR_PASSWORD']) {
     console.error(`coolify-deploy: ${key} is empty in .env.coolify — run --init (or restore it).`);
     process.exit(2);
   }
+}
+
+// The compose file passes MAIL_PROVIDER through exactly as written, and the image
+// refuses to start on an empty or unknown value — so there is no default to fall
+// back on and the file has to choose. `local` reserves addresses without creating
+// mailboxes, which is a deliberate exception in this estate rather than something
+// a leftover `--init` value should decide, so it needs saying out loud.
+const mailProvider = (env.MAIL_PROVIDER || '').trim().toLowerCase();
+if (mailProvider !== 'local' && mailProvider !== 'stalwart') {
+  console.error(`coolify-deploy: MAIL_PROVIDER is ${mailProvider ? `"${mailProvider}"` : 'empty'} in .env.coolify.`);
+  console.error('  Set it to `stalwart` for real mailboxes (with STALWART_URL and STALWART_TOKEN),');
+  console.error('  or to `local` for reserve-only mail, which also needs --allow-local-mail.');
+  process.exit(2);
+}
+if (mailProvider === 'local' && !args.has('--allow-local-mail')) {
+  console.error('coolify-deploy: MAIL_PROVIDER=local reserves addresses without creating mailboxes.');
+  console.error('  This is a production deploy, so it stops here rather than turn mail off: set');
+  console.error('  MAIL_PROVIDER=stalwart in .env.coolify, or pass --allow-local-mail if reserve-only');
+  console.error('  mail is what this host should serve.');
+  process.exit(2);
 }
 
 // ── API ─────────────────────────────────────────────────────────────────────
@@ -366,7 +388,7 @@ const wanted = [
   ['SESSION_SECRET', env.SESSION_SECRET],
   ['REGISTRAR_EMAIL', env.REGISTRAR_EMAIL],
   ['REGISTRAR_PASSWORD', env.REGISTRAR_PASSWORD],
-  ['MAIL_PROVIDER', env.MAIL_PROVIDER || 'local'],
+  ['MAIL_PROVIDER', mailProvider],
   ['MAIL_DOMAIN', env.MAIL_DOMAIN || 'atheniq.institute'],
   ['INSTITUTION_ORIGIN', env.INSTITUTION_ORIGIN],
   ['REGISTRAR_ORIGIN', env.REGISTRAR_ORIGIN],
@@ -494,16 +516,15 @@ const fail = (message) => {
 const origin = (env.INSTITUTION_ORIGIN || 'https://atheniq.institute').replace(/\/+$/, '');
 const healthUrl = `${origin}/health`;
 
-/** The build stamp the image at `/health` serves, or null when nothing answers. */
-async function liveStamp() {
+/** What `/health` serves, or null when nothing answers. */
+async function liveHealth() {
   try {
     const response = await fetch(healthUrl, {
       headers: { accept: 'application/json' },
       signal: AbortSignal.timeout(15_000),
     });
     if (!response.ok) return null;
-    const body = await response.json();
-    return body?.build ?? null;
+    return await response.json();
   } catch {
     return null;
   }
@@ -511,9 +532,10 @@ async function liveStamp() {
 
 // What serves now is the baseline for "new": a deploy that reuses the previous
 // image leaves `builtAt` exactly where it was.
-const beforeBuild = await liveStamp();
+const before = await liveHealth();
+const beforeBuild = before?.build ?? null;
 console.log(beforeBuild
-  ? `  live build before this deploy: ${beforeBuild.builtAt} (${String(beforeBuild.sources ?? '').slice(0, 19)}…)`
+  ? `  live build before this deploy: ${beforeBuild.builtAt} (${String(beforeBuild.sources ?? '').slice(0, 19)}…), mail ${before.mail ?? 'not reported'}`
   : `  live build before this deploy: none readable at ${healthUrl}`);
 
 const deploy = await call('POST', `/deploy?uuid=${encodeURIComponent(appUuid)}&force=false`);
@@ -565,11 +587,12 @@ const newer = (value) => {
   return Number.isFinite(at) && at > sinceMs;
 };
 const stampDeadline = Date.now() + 90_000;
-let stamp = await liveStamp();
-while (!newer(stamp) && Date.now() < stampDeadline) {
+let live = await liveHealth();
+while (!newer(live?.build) && Date.now() < stampDeadline) {
   await sleep(5_000);
-  stamp = await liveStamp();
+  live = await liveHealth();
 }
+const stamp = live?.build ?? null;
 if (!stamp) {
   fail(`deployment ${deploymentUuid} finished, but ${healthUrl} serves no build stamp — the container that came up was not built by the verify stage`);
 }
@@ -583,5 +606,17 @@ if (mismatched.length) {
   fail(`deployment ${deploymentUuid} (commit ${String(record.commit ?? '').slice(0, 7)}) built ${stamp.builtAt}, but its pins disagree with upstream.lock.json in this checkout: ${mismatched.map(([name, commit]) => `${name} is ${String(stamp.pins?.[name] ?? 'absent').slice(0, 7)}, the lock says ${commit.slice(0, 7)}`).join('; ')}`);
 }
 
+// The panel's MAIL_PROVIDER is unreadable to this token, so the container says
+// which provider it is really using: a panel value still at `local` shows up here
+// even when `.env.coolify` names `stalwart`.
+const liveMail = typeof live?.mail === 'string' ? live.mail : null;
+if (!liveMail) {
+  fail(`deployment ${deploymentUuid} finished, but ${healthUrl} does not report the mail provider the container uses — the image predates that field, so the panel's MAIL_PROVIDER was not confirmed`);
+}
+if (liveMail !== mailProvider) {
+  fail(`deployment ${deploymentUuid} finished, but the container is running MAIL_PROVIDER=${liveMail} and this run set ${mailProvider} — the value the panel applies is not the one in .env.coolify: fix it in the panel, then redeploy`);
+}
+
 console.log(`\ncoolify-deploy: deployed and verified ${deploymentUuid}.`);
 console.log(`  ${healthUrl} built ${stamp.builtAt}: ${stamp.tests?.pass}/${stamp.tests?.tests} tests, ${pins.length} pins match upstream.lock.json`);
+console.log(`  mail ${liveMail}${liveMail === 'local' ? ' (reserve-only: no mailboxes created)' : ''}`);
