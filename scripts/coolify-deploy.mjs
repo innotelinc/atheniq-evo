@@ -7,8 +7,8 @@
  * ever passed on a command line or pasted into a shell:
  *
  *   node scripts/coolify-deploy.mjs --init      # write .env.coolify with generated secrets
- *   node scripts/coolify-deploy.mjs --dry-run   # print every request, send none
- *   node scripts/coolify-deploy.mjs             # apply, then deploy
+ *   node scripts/coolify-deploy.mjs --dry-run   # read the panel, print what would change, write nothing
+ *   node scripts/coolify-deploy.mjs             # apply, deploy, and check the image that came back
  *
  * Idempotent: an existing project, application and env var are reused, and a
  * re-run only updates what differs — which needs a token that can read values
@@ -16,6 +16,11 @@
  * withholds them from every other token. `--init` never overwrites an existing
  * file, because overwriting it would rotate SESSION_SECRET out from under the
  * live session cookies.
+ *
+ * A deploy is not finished when the panel accepts it: the run waits for the
+ * deployment record, then reads `/health` and fails unless the stamp is newer
+ * than the one serving before the run, was written by the verify gate, and
+ * names exactly the commits in upstream.lock.json.
  *
  * Coolify's API server is `http://192.168.1.85:8000` in this estate —
  * `deploy.innotel.us` reaches the same instance through the edge, where
@@ -132,6 +137,29 @@ const domains = [...new Set([
   LEGACY_PUBLIC_DOMAIN,
 ])];
 
+// The project is the folder the resource sits in, so its description names the
+// estate rather than this one container. Coolify validates it down to the same
+// plain characters as an application's.
+const PROJECT_DESCRIPTION = 'AthenIQ Institute - atheniq.institute (public site, student portal) and registrar.atheniq.institute (registrar panel, /courses authoring)';
+
+// What the resource is, as of the hosts it answers on and the parts of the
+// estate that are really inside it: the console and Signara are their own
+// stacks, so the panel should not read as if this container served them.
+// Coolify validates a description down to letters, numbers, spaces and
+// - _ . , ! ? ( ) ' " + = * / @ & and answers 422 for anything else, so this
+// stays plain ASCII with full stops instead of dashes or semicolons.
+const hostOf = (value, fallback) => {
+  try {
+    return new URL(value).host;
+  } catch {
+    return fallback;
+  }
+};
+// `/courses` is a registrar-surface route (server.ts registers it with
+// `route("registrar", …)`), so course authoring belongs to the registrar host,
+// not to the public one, where the same path is a 404.
+const DESCRIPTION = `AthenIQ Institute - ${hostOf(env.INSTITUTION_ORIGIN, 'atheniq.institute')} serves the public site, the student portal and the academics pages. ${hostOf(env.REGISTRAR_ORIGIN, 'registrar.atheniq.institute')} serves the registrar panel and its /courses authoring. Console and Signara are separate stacks.`;
+
 if (!base) {
   console.error('coolify-deploy: COOLIFY_BASE_URL is empty. Run --init, or set it in .env.coolify.');
   process.exit(2);
@@ -173,12 +201,17 @@ function redact(body) {
   return copy;
 }
 
+/**
+ * A dry run still reads: "what would change" only means something against the
+ * panel's current state. Writes print their request and stop there.
+ */
 async function call(method, path, body) {
   const url = `${api}${path}`;
-  if (DRY) {
+  if (DRY && method !== 'GET') {
     console.log(`  DRY  ${method} ${path}${body ? ' ' + JSON.stringify(redact(body)) : ''}`);
     return { dry: true };
   }
+  if (DRY && !token) return null;
   let response;
   try {
     response = await fetch(url, {
@@ -210,14 +243,32 @@ async function call(method, path, body) {
 
 const step = (message) => console.log(`\n== ${message}`);
 
+/**
+ * Read the panel, tolerating failure only in a dry run: it may run without a
+ * token, or against a resource that does not exist yet, and neither should
+ * abandon the plan it is about to print.
+ */
+async function read(path) {
+  try {
+    return await call('GET', path);
+  } catch (error) {
+    if (!DRY) throw error;
+    console.log(`  (cannot read ${path}: ${String(error.message ?? error).slice(0, 120)})`);
+    return null;
+  }
+}
+
 // ── 1. the panel answers and accepts the token ──────────────────────────────
 step(`Coolify at ${base}`);
-const health = await call('GET', '/health');
-if (!DRY) console.log(`  health: ${typeof health === 'string' ? health.slice(0, 40) : JSON.stringify(health).slice(0, 40)}`);
+// A dry run without a token reads nothing, so every comparison below would be
+// against unknown state; say that once instead of once per request.
+if (DRY && !token) console.log('  DRY  no COOLIFY_TOKEN: reads skipped, current state unknown');
+const health = await read('/health');
+if (health) console.log(`  health: ${typeof health === 'string' ? health.slice(0, 40) : JSON.stringify(health).slice(0, 40)}`);
 
 // ── 2. the destination server ───────────────────────────────────────────────
 step(`Server "${serverName}"`);
-const servers = DRY ? [] : await call('GET', '/servers');
+const servers = await read('/servers');
 const server = Array.isArray(servers)
   ? servers.find((item) => item.name === serverName || item.uuid === serverName)
   : null;
@@ -226,29 +277,42 @@ if (!DRY && !server) {
   throw new Error(`no server named "${serverName}" — the instance knows: ${names}`);
 }
 if (server) console.log(`  ${server.name} → ${server.ip ?? server.uuid}`);
+else if (Array.isArray(servers)) console.log(`  not found — the instance knows: ${servers.map((item) => item.name).join(', ') || '(none)'}`);
 const serverUuid = server?.uuid ?? '<server-uuid>';
 
 // ── 3. the project ──────────────────────────────────────────────────────────
 step(`Project "${projectName}"`);
-const projects = DRY ? [] : await call('GET', '/projects');
+const projects = await read('/projects');
 let project = Array.isArray(projects) ? projects.find((item) => item.name === projectName) : null;
-if (!DRY && !project) {
+// The project's description is the panel's one line about what lives in it,
+// and it had kept the innotel.site hosts long after both names had moved.
+if (DRY) {
+  if (project) {
+    console.log(`  exists → ${project.uuid}`);
+    console.log(project.description === PROJECT_DESCRIPTION
+      ? '  description: already current'
+      : `  description: would set (panel has ${JSON.stringify(project.description ?? null)})`);
+  } else {
+    await call('POST', '/projects', { name: projectName, description: PROJECT_DESCRIPTION });
+    console.log(projects === null ? '  unknown — would create if absent' : '  would create');
+  }
+} else if (!project) {
   project = await call('POST', '/projects', { name: projectName, description: PROJECT_DESCRIPTION });
   console.log('  created');
-} else if (project) {
+} else {
   console.log(`  exists → ${project.uuid}`);
-  // The project's description is the panel's one line about what lives in it,
-  // and it had kept the innotel.site hosts long after both names had moved.
   if (project.description !== PROJECT_DESCRIPTION) {
     await call('PATCH', `/projects/${project.uuid}`, { description: PROJECT_DESCRIPTION });
     console.log('  description: set to the current hosts');
+  } else {
+    console.log('  description: already current');
   }
 }
 const projectUuid = project?.uuid ?? '<project-uuid>';
 
 // ── 4. the Docker Compose resource ──────────────────────────────────────────
 step(`Resource "${appName}" (${env.COOLIFY_COMPOSE_LOCATION || '/docker-compose.coolify.yml'})`);
-const applications = DRY ? [] : await call('GET', '/applications');
+const applications = await read('/applications');
 const found = Array.isArray(applications)
   ? applications.find((item) => item.name === appName && item.uuid !== undefined)
   : null;
@@ -262,29 +326,6 @@ const source = env.COOLIFY_GITHUB_APP_UUID
   : env.COOLIFY_PRIVATE_KEY_UUID
     ? { path: '/applications/private-deploy-key', field: 'private_key_uuid', value: env.COOLIFY_PRIVATE_KEY_UUID }
     : { path: '/applications/public', field: null, value: null };
-
-// The project is the folder the resource sits in, so its description names the
-// estate rather than this one container. Coolify validates it down to the same
-// plain characters as an application's.
-const PROJECT_DESCRIPTION = 'AthenIQ Institute - atheniq.institute (public site, student portal) and registrar.atheniq.institute (registrar panel, /courses authoring)';
-
-// What the resource is, as of the hosts it answers on and the parts of the
-// estate that are really inside it: the console and Signara are their own
-// stacks, so the panel should not read as if this container served them.
-// Coolify validates a description down to letters, numbers, spaces and
-// - _ . , ! ? ( ) ' " + = * / @ & and answers 422 for anything else, so this
-// stays plain ASCII with full stops instead of dashes or semicolons.
-const hostOf = (value, fallback) => {
-  try {
-    return new URL(value).host;
-  } catch {
-    return fallback;
-  }
-};
-// `/courses` is a registrar-surface route (server.ts registers it with
-// `route("registrar", …)`), so course authoring belongs to the registrar host,
-// not to the public one, where the same path is a 404.
-const DESCRIPTION = `AthenIQ Institute - ${hostOf(env.INSTITUTION_ORIGIN, 'atheniq.institute')} serves the public site, the student portal and the academics pages. ${hostOf(env.REGISTRAR_ORIGIN, 'registrar.atheniq.institute')} serves the registrar panel and its /courses authoring. Console and Signara are separate stacks.`;
 
 const createBody = {
   project_uuid: projectUuid,
@@ -306,7 +347,12 @@ console.log(`  source: ${source.path}${source.field ? ` (${source.field} set)` :
 
 let application = found;
 if (DRY) {
-  await call('POST', source.path, createBody);
+  if (found) {
+    console.log(`  would reuse → ${found.uuid}`);
+  } else {
+    await call('POST', source.path, createBody);
+    console.log(applications === null ? '  unknown — would create if absent' : '  would create');
+  }
 } else if (!application) {
   application = await call('POST', source.path, createBody);
   console.log(`  created → ${application.uuid}`);
@@ -330,23 +376,25 @@ const wanted = [
   ...(env.STALWART_TOKEN ? [['STALWART_TOKEN', env.STALWART_TOKEN]] : []),
 ];
 step(`Environment (${wanted.length} variables)`);
-const existing = DRY ? [] : await call('GET', `/applications/${appUuid}/envs`);
+const existing = await read(`/applications/${appUuid}/envs`);
 // Coolify stores one row per key per environment, so every variable here has a
 // production row and a preview twin with the same `key`. Writes below are
 // `is_preview: false`, so the comparison has to read the same rows; keying on
 // whichever row arrived last would compare production values to preview ones.
-const rows = (Array.isArray(existing) ? existing : []).filter((row) => row.is_preview === false);
+const known = Array.isArray(existing);
+const rows = (known ? existing : []).filter((row) => row.is_preview === false);
 const have = new Map(rows.map((row) => [row.key, row]));
 // `value` and `real_value` are hidden from the API unless the token holds
 // `read:sensitive` (or root), so an absent field means "not readable here", not
 // "changed". Compare only when a value comes back; otherwise say so instead of
 // claiming an update that was never detected.
 const readable = rows.some((row) => typeof row.value === 'string' || typeof row.real_value === 'string');
-if (!DRY && rows.length) {
+if (known && rows.length) {
   console.log(readable
     ? '  token can read values — comparing each variable before writing it'
     : '  token cannot read values (needs read:sensitive — README §0) — every variable is sent, change unknown');
 }
+
 for (const [key, value] of wanted) {
   if (!value) continue;
   const row = have.get(key);
@@ -362,12 +410,12 @@ for (const [key, value] of wanted) {
     }
     await call('PATCH', `/applications/${appUuid}/envs`, { key, value, is_preview: false });
     console.log(visible
-      ? `  ${key}: updated`
-      : `  ${key}: sent (panel value not readable by this token; change unknown)`);
+      ? `  ${key}: ${DRY ? 'would update' : 'updated'}`
+      : `  ${key}: ${DRY ? 'would send' : 'sent'} (panel value not readable by this token; change unknown)`);
     continue;
   }
   await call('POST', `/applications/${appUuid}/envs`, { key, value, is_preview: false, is_buildtime: false, is_runtime: true });
-  console.log(`  ${key}: set`);
+  console.log(DRY ? `  ${key}: would set (${known ? 'absent' : 'panel state unknown'})` : `  ${key}: set`);
 }
 
 // ── 6. every hostname on the one container ─────────────────────────────────
@@ -375,17 +423,46 @@ step(`Domains → ${domains.join(', ')}`);
 // A compose application carries its domains per service, as one comma-separated
 // string; the service name has to match docker-compose.coolify.yml's.
 const composeDomains = [{ name: 'institution', domain: domains.join(',') }];
+/**
+ * The domains the panel records for the `institution` service. Coolify stores
+ * them as a JSON string (`{"institution":{"domain":"https:/\/a,https:/\/b"}}`),
+ * with escaped slashes, so the comparison for a dry run has to parse it rather
+ * than search the raw text.
+ */
+function panelDomains(value) {
+  let parsed = value;
+  if (typeof parsed === 'string') {
+    try {
+      parsed = JSON.parse(parsed);
+    } catch {
+      return null;
+    }
+  }
+  if (!parsed || typeof parsed !== 'object') return null;
+  const entry = parsed.institution ?? Object.values(parsed)[0];
+  const domain = typeof entry === 'string' ? entry : entry?.domain;
+  if (typeof domain !== 'string') return null;
+  return domain.split(',').map((item) => item.trim()).filter(Boolean);
+}
 // The description is what the panel shows in its list, so keep it naming what
 // the resource answers on and leaves outside: a resource described as "public
 // site and registrar" hides that /courses authoring lives in this container and
 // that the console and Signara are not in it at all.
-const before = DRY ? null : await call('GET', `/applications/${appUuid}`);
-const describing = DRY || before?.description !== DESCRIPTION;
+const current = await read(`/applications/${appUuid}`);
+const describing = current === null || current.description !== DESCRIPTION;
 await call('PATCH', `/applications/${appUuid}`, {
   docker_compose_domains: composeDomains,
   ...(describing ? { description: DESCRIPTION } : {}),
 });
-if (!DRY) {
+if (DRY) {
+  console.log('  would set the domains on the `institution` service, internal port 8080');
+  const written = panelDomains(current?.docker_compose_domains);
+  const missing = written === null ? null : domains.filter((domain) => !written.includes(domain));
+  console.log(`  domains: ${missing === null ? 'unreadable' : missing.length ? `would add ${missing.join(', ')}` : 'already present'}`);
+  console.log(describing
+    ? `  description: would set (panel has ${current ? JSON.stringify(current.description ?? null) : 'unreadable'})`
+    : '  description: already current');
+} else {
   console.log('  set on the `institution` service, internal port 8080');
   console.log(describing ? '  description: set to what this resource serves now' : '  description: already current');
 }
@@ -396,28 +473,115 @@ if (!DRY) {
 // every deploy refetches the upstreams. This image reads every setting at run
 // time and declares no ARG, so the injection can stay off.
 step('Build arguments → managed in the Dockerfile');
-if (!DRY) {
-  const current = await call('GET', `/applications/${appUuid}`);
-  if (current?.settings?.inject_build_args_to_dockerfile === false) {
-    console.log('  inject_build_args_to_dockerfile: already off');
-  } else {
-    await call('PATCH', `/applications/${appUuid}`, { inject_build_args_to_dockerfile: false });
-    console.log('  inject_build_args_to_dockerfile: off');
+const injected = current?.settings?.inject_build_args_to_dockerfile;
+if (injected === false) {
+  console.log('  inject_build_args_to_dockerfile: already off');
+} else if (DRY) {
+  await call('PATCH', `/applications/${appUuid}`, { inject_build_args_to_dockerfile: false });
+  console.log(`  inject_build_args_to_dockerfile: would turn off (${injected === undefined ? 'unreadable' : injected})`);
+} else {
+  await call('PATCH', `/applications/${appUuid}`, { inject_build_args_to_dockerfile: false });
+  console.log('  inject_build_args_to_dockerfile: off');
+}
+
+// ── 7. deploy, then check the image that came back ─────────────────────────
+step('Deploy');
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+const fail = (message) => {
+  console.error(`coolify-deploy: ${message}`);
+  process.exit(1);
+};
+const origin = (env.INSTITUTION_ORIGIN || 'https://atheniq.institute').replace(/\/+$/, '');
+const healthUrl = `${origin}/health`;
+
+/** The build stamp the image at `/health` serves, or null when nothing answers. */
+async function liveStamp() {
+  try {
+    const response = await fetch(healthUrl, {
+      headers: { accept: 'application/json' },
+      signal: AbortSignal.timeout(15_000),
+    });
+    if (!response.ok) return null;
+    const body = await response.json();
+    return body?.build ?? null;
+  } catch {
+    return null;
   }
 }
 
-// ── 7. deploy ──────────────────────────────────────────────────────────────
-step('Deploy');
-const deploy = await call('POST', `/deploy?uuid=${encodeURIComponent(appUuid)}&force=false`);
-if (!DRY) {
-  console.log(`  ${typeof deploy === 'string' ? deploy : JSON.stringify(deploy).slice(0, 200)}`);
-}
+// What serves now is the baseline for "new": a deploy that reuses the previous
+// image leaves `builtAt` exactly where it was.
+const beforeBuild = await liveStamp();
+console.log(beforeBuild
+  ? `  live build before this deploy: ${beforeBuild.builtAt} (${String(beforeBuild.sources ?? '').slice(0, 19)}…)`
+  : `  live build before this deploy: none readable at ${healthUrl}`);
 
+const deploy = await call('POST', `/deploy?uuid=${encodeURIComponent(appUuid)}&force=false`);
 if (DRY) {
   console.log('\ncoolify-deploy: dry run — nothing was sent.');
-} else {
-  console.log('\ncoolify-deploy: queued. Watch the build in Coolify, then verify:');
-  console.log(`  curl -fsS https://atheniq.institute/health`);
-  console.log(`  curl -fsS -o /dev/null -w '%{http_code}\\n' https://atheniq.institute/`);
-  console.log(`  curl -fsS -o /dev/null -w '%{http_code}\\n' https://registrar.atheniq.institute/signin`);
+  process.exit(0);
 }
+
+// Coolify answers `{deployments: [{deployment_uuid}]}`. The id is the one thing
+// this run cannot check without, so a response without it fails here instead of
+// being reported as a deploy that merely "queued".
+const deploymentUuid = deploy?.deployments?.[0]?.deployment_uuid ?? deploy?.deployment_uuid ?? null;
+if (!deploymentUuid) {
+  fail(`the deploy was accepted but no deployment id came back (${JSON.stringify(deploy).slice(0, 200)}) — open the panel and check this build by hand`);
+}
+
+const POLL_MS = 10_000;
+const deadline = Date.now() + 20 * 60_000;
+let record = null;
+let reported = null;
+for (;;) {
+  record = await call('GET', `/deployments/${deploymentUuid}`);
+  if (record.status !== reported) {
+    console.log(`  ${record.status}${record.commit ? ` (commit ${String(record.commit).slice(0, 7)})` : ''}`);
+    reported = record.status;
+  }
+  if (record.status === 'finished') break;
+  if (record.status !== 'queued' && record.status !== 'in_progress') {
+    fail(`deployment ${deploymentUuid} ${record.status}${record.deployment_url ? ` — ${record.deployment_url}` : ''}`);
+  }
+  if (Date.now() > deadline) {
+    fail(`deployment ${deploymentUuid} still ${record.status} after 20 minutes${record.deployment_url ? ` — ${record.deployment_url}` : ''}`);
+  }
+  await sleep(POLL_MS);
+}
+
+// The record says the build finished; `/health` says which image is serving it.
+// Poll briefly: the container restarts after the deploy, so the first read can
+// still be the old one.
+const expectedPins = Object.fromEntries(
+  JSON.parse(readFileSync(resolve(ROOT, 'upstream.lock.json'), 'utf8')).upstreams
+    .map((upstream) => [upstream.name, upstream.commit]),
+);
+const since = beforeBuild?.builtAt ?? record.created_at;
+const sinceMs = Number.isFinite(Date.parse(since)) ? Date.parse(since) : 0;
+/** Whether a stamp is newer than what was serving before this run. */
+const newer = (value) => {
+  const at = Date.parse(value?.builtAt);
+  return Number.isFinite(at) && at > sinceMs;
+};
+const stampDeadline = Date.now() + 90_000;
+let stamp = await liveStamp();
+while (!newer(stamp) && Date.now() < stampDeadline) {
+  await sleep(5_000);
+  stamp = await liveStamp();
+}
+if (!stamp) {
+  fail(`deployment ${deploymentUuid} finished, but ${healthUrl} serves no build stamp — the container that came up was not built by the verify stage`);
+}
+if (!newer(stamp)) {
+  fail(`deployment ${deploymentUuid} finished, but the live stamp did not move (builtAt ${stamp.builtAt}, still at ${since}) — nothing was rebuilt, so this deploy put the previous image back up`);
+}
+
+const pins = Object.entries(expectedPins);
+const mismatched = pins.filter(([name, commit]) => stamp.pins?.[name] !== commit);
+if (mismatched.length) {
+  fail(`deployment ${deploymentUuid} (commit ${String(record.commit ?? '').slice(0, 7)}) built ${stamp.builtAt}, but its pins disagree with upstream.lock.json in this checkout: ${mismatched.map(([name, commit]) => `${name} is ${String(stamp.pins?.[name] ?? 'absent').slice(0, 7)}, the lock says ${commit.slice(0, 7)}`).join('; ')}`);
+}
+
+console.log(`\ncoolify-deploy: deployed and verified ${deploymentUuid}.`);
+console.log(`  ${healthUrl} built ${stamp.builtAt}: ${stamp.tests?.pass}/${stamp.tests?.tests} tests, ${pins.length} pins match upstream.lock.json`);

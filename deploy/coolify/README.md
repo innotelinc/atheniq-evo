@@ -80,8 +80,8 @@ prints a secret value: dry runs show `"<64 chars>"` where a secret would be.
 
 ```bash
 node scripts/coolify-deploy.mjs --init      # write .env.coolify with generated secrets
-node scripts/coolify-deploy.mjs --dry-run   # print every request, send none
-node scripts/coolify-deploy.mjs             # project, resource, env, domains, deploy
+node scripts/coolify-deploy.mjs --dry-run   # read the panel, print what would change, send none
+node scripts/coolify-deploy.mjs             # project, resource, env, domains, deploy, verify
 ```
 
 What it does, in order: health-check the panel; resolve the server record named
@@ -91,12 +91,24 @@ description on the current hosts; create the Docker Compose resource from
 `SESSION_SECRET`, the registrar credentials, the real URL pair, `TRUST_PROXY` and
 `COOKIE_SECURE`; put both hostnames on the `institution` service through
 `docker_compose_domains` and set the resource's description to what it serves
-now; then `POST /deploy`. Re-running it is safe — an existing project and
+now; then `POST /deploy`, wait for the deployment record, and check the image
+that came back. Re-running it is safe — an existing project and
 resource are reused, and an env var is left alone when the value Coolify returns
 matches the file. That comparison needs the `read:sensitive` permission from §0:
 a write-only token gets the key back without its value, so every variable is
 re-sent and the script prints `sent (panel value not readable by this token;
 change unknown)` rather than claiming an update.
+
+A run does not stop at the queue. It reads `https://<INSTITUTION_ORIGIN>/health`
+before and after the deploy, then exits 1 unless the stamp is newer than the one
+that was serving and names exactly the commits in `upstream.lock.json`. A build
+that reused the previous image leaves `builtAt` where it was — the case "Did the
+deploy actually build?" below describes — so the script reports it as a failure
+rather than a finished deploy. `--dry-run` reads the panel for the same reason:
+it prints `would set` or `already current` for every variable, the description
+and the build-argument setting, so the plan can be checked against the panel's
+real state. Without a `COOLIFY_TOKEN` it says the state is unknown and prints the
+plan alone.
 
 `COOLIFY_SERVER` defaults to **`i2-local`**: `i3-local` is the intended
 destination, but i3's Docker 29 session dies at `exporting layers`
