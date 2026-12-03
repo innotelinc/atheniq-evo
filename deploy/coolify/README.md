@@ -9,10 +9,13 @@ applications, admission, account issuance and the student roster — from one
 container and one registry volume.
 
 `registrar.innotel.site` is **not** the AthenIQ console. Course authoring lives
-in this service's `/courses` section, and the console on port 3100
+on the registrar host, at `registrar.atheniq.institute/courses`: `server.ts`
+registers every `/courses` route on the `registrar` surface only, so the same
+path on the public host answers `404`. The console on port 3100
 (`upstream/atheniq-console`) is the records and awards service — degree plans and
-Signara credentials, with its course pages redirected here. It is not in this Compose file and is not published by this
-resource. That is why `CONSOLE_BASE_URL` stays empty: with no public console URL
+Signara credentials — and its `/courses` path sends an unauthenticated visitor
+to Authentik rather than serving the catalog. The console is not in this Compose
+file and is not published by this resource. That is why `CONSOLE_BASE_URL` stays empty: with no public console URL
 the portal hides its console link instead of pointing it at a host that does not
 answer. To publish the console later, give it its own hostname (for example
 `console.innotel.site`) and deploy it as a second Coolify resource.

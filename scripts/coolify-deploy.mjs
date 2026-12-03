@@ -233,13 +233,16 @@ step(`Project "${projectName}"`);
 const projects = DRY ? [] : await call('GET', '/projects');
 let project = Array.isArray(projects) ? projects.find((item) => item.name === projectName) : null;
 if (!DRY && !project) {
-  project = await call('POST', '/projects', {
-    name: projectName,
-    description: 'AthenIQ Institute - public site and registrar (atheniq.innotel.site, registrar.innotel.site)',
-  });
+  project = await call('POST', '/projects', { name: projectName, description: PROJECT_DESCRIPTION });
   console.log('  created');
 } else if (project) {
   console.log(`  exists → ${project.uuid}`);
+  // The project's description is the panel's one line about what lives in it,
+  // and it had kept the innotel.site hosts long after both names had moved.
+  if (project.description !== PROJECT_DESCRIPTION) {
+    await call('PATCH', `/projects/${project.uuid}`, { description: PROJECT_DESCRIPTION });
+    console.log('  description: set to the current hosts');
+  }
 }
 const projectUuid = project?.uuid ?? '<project-uuid>';
 
@@ -259,6 +262,11 @@ const source = env.COOLIFY_GITHUB_APP_UUID
   : env.COOLIFY_PRIVATE_KEY_UUID
     ? { path: '/applications/private-deploy-key', field: 'private_key_uuid', value: env.COOLIFY_PRIVATE_KEY_UUID }
     : { path: '/applications/public', field: null, value: null };
+
+// The project is the folder the resource sits in, so its description names the
+// estate rather than this one container. Coolify validates it down to the same
+// plain characters as an application's.
+const PROJECT_DESCRIPTION = 'AthenIQ Institute - atheniq.institute (public site, student portal) and registrar.atheniq.institute (registrar panel, /courses authoring)';
 
 // What the resource is, as of the hosts it answers on and the parts of the
 // estate that are really inside it: the console and Signara are their own
