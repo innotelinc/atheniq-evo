@@ -263,6 +263,9 @@ const source = env.COOLIFY_GITHUB_APP_UUID
 // What the resource is, as of the hosts it answers on and the parts of the
 // estate that are really inside it: the console and Signara are their own
 // stacks, so the panel should not read as if this container served them.
+// Coolify validates a description down to letters, numbers, spaces and
+// - _ . , ! ? ( ) ' " + = * / @ & and answers 422 for anything else, so this
+// stays plain ASCII with full stops instead of dashes or semicolons.
 const hostOf = (value, fallback) => {
   try {
     return new URL(value).host;
@@ -270,7 +273,7 @@ const hostOf = (value, fallback) => {
     return fallback;
   }
 };
-const DESCRIPTION = `AthenIQ Institute — ${hostOf(env.INSTITUTION_ORIGIN, 'atheniq.institute')} serves the public site, student portal and /courses authoring; ${hostOf(env.REGISTRAR_ORIGIN, 'registrar.atheniq.institute')} serves the registrar panel; the console and Signara are their own stacks`;
+const DESCRIPTION = `AthenIQ Institute - ${hostOf(env.INSTITUTION_ORIGIN, 'atheniq.institute')} serves the public site, student portal and /courses authoring. ${hostOf(env.REGISTRAR_ORIGIN, 'registrar.atheniq.institute')} serves the registrar panel. Console and Signara are their own stacks.`;
 
 const createBody = {
   project_uuid: projectUuid,
