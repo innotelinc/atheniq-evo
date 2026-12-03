@@ -273,7 +273,10 @@ const hostOf = (value, fallback) => {
     return fallback;
   }
 };
-const DESCRIPTION = `AthenIQ Institute - ${hostOf(env.INSTITUTION_ORIGIN, 'atheniq.institute')} serves the public site, student portal and /courses authoring. ${hostOf(env.REGISTRAR_ORIGIN, 'registrar.atheniq.institute')} serves the registrar panel. Console and Signara are their own stacks.`;
+// `/courses` is a registrar-surface route (server.ts registers it with
+// `route("registrar", …)`), so course authoring belongs to the registrar host,
+// not to the public one, where the same path is a 404.
+const DESCRIPTION = `AthenIQ Institute - ${hostOf(env.INSTITUTION_ORIGIN, 'atheniq.institute')} serves the public site, the student portal and the academics pages. ${hostOf(env.REGISTRAR_ORIGIN, 'registrar.atheniq.institute')} serves the registrar panel and its /courses authoring. Console and Signara are separate stacks.`;
 
 const createBody = {
   project_uuid: projectUuid,
