@@ -17,8 +17,9 @@ Signara credentials — and its `/courses` path sends an unauthenticated visitor
 to Authentik rather than serving the catalog. The console is not in this Compose
 file and is not published by this resource. That is why `CONSOLE_BASE_URL` stays empty: with no public console URL
 the portal hides its console link instead of pointing it at a host that does not
-answer. To publish the console later, give it its own hostname (for example
-`console.innotel.site`) and deploy it as a second Coolify resource.
+answer. To publish the console from Coolify later, deploy it as a second
+resource on its own hostname; it answers at `console.atheniq.institute` today
+from its own stack.
 
 ## Before deploying
 
@@ -80,8 +81,9 @@ node scripts/coolify-deploy.mjs             # project, resource, env, domains, d
 ```
 
 What it does, in order: health-check the panel; resolve the server record named
-by `COOLIFY_SERVER`; create the `atheniq` project if absent; create the Docker
-Compose resource from `/docker-compose.coolify.yml` on `main` (or reuse it); set
+by `COOLIFY_SERVER`; create the `atheniq` project if absent and keep its
+description on the current hosts; create the Docker Compose resource from
+`/docker-compose.coolify.yml` on `main` (or reuse it); set
 `SESSION_SECRET`, the registrar credentials, the real URL pair, `TRUST_PROXY` and
 `COOKIE_SECURE`; put both hostnames on the `institution` service through
 `docker_compose_domains` and set the resource's description to what it serves
