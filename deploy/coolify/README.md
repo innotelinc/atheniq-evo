@@ -15,17 +15,21 @@ path on the public host answers `404`. The console on port 3100
 (`upstream/atheniq-console`) is the records and awards service — degree plans and
 Signara credentials — and its `/courses` path sends an unauthenticated visitor
 to Authentik rather than serving the catalog. The console is not in this Compose
-file and is not published by this resource. That is why `CONSOLE_BASE_URL` stays empty: with no public console URL
-the portal hides its console link instead of pointing it at a host that does not
-answer. To publish the console from Coolify later, deploy it as a second
-resource on its own hostname; it answers at `console.atheniq.institute` today
-from its own stack.
+file and is not published by this resource. That is why `CONSOLE_BASE_URL` stays
+empty: the portal hides its console link rather than sending students to a
+console this resource does not manage. To publish the console from Coolify
+later, deploy it as a second resource on its own hostname; it answers at
+`console.atheniq.institute` today from its own stack.
 
 ## Before deploying
 
 - The repository must be pushed to the Git remote Coolify can read.
-- DNS for `atheniq.innotel.site` and `registrar.innotel.site` must point at the
-  Coolify server (A/AAAA, or CNAME to its hostname).
+- DNS for `atheniq.institute` and `registrar.atheniq.institute` must point at
+  the NPM edge (A/AAAA, or CNAME to its hostname), which forwards to the
+  Coolify server on port `8098`. Those two are the hosts this resource is
+  configured for; `atheniq.innotel.site` and `registrar.innotel.site` are
+  forwards already in place on proxy host 412, kept as aliases rather than
+  hosts to add.
 - The Stalwart domain must already exist, the API key must grant `Inherit`
   permissions (Stalwart refuses account writes from a narrowed key), and
   `https://mail.innotel.us/jmap/` must answer. The service checks URL, key and
