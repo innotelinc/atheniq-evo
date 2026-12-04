@@ -9,7 +9,7 @@
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { findBritish } from "./check-us-english.mjs";
+import { applyBaseline, findBritish, isSkipped } from "./check-us-english.mjs";
 
 const pairs = (text) => findBritish(text).map((hit) => [hit.word, hit.use]);
 
@@ -74,6 +74,35 @@ describe("the US English guard", () => {
     ]) {
       assert.deepEqual(pairs(text), [], text);
     }
+  });
+
+  it("skips lockfiles, non-English catalogs and the guard itself", () => {
+    for (const file of [
+      "package-lock.json",
+      "mobile/package-lock.json",
+      "pnpm-lock.yaml",
+      "Cargo.lock",
+      "Gemfile.lock",
+      "scripts/check-us-english.mjs",
+      "scripts/check-us-english.test.mjs",
+    ]) {
+      assert.equal(isSkipped(file), true, file);
+    }
+    assert.equal(isSkipped("conf/locale/de/LC_MESSAGES/django.po"), true);
+    assert.equal(isSkipped("apps/web/public/locales/fr/translation.json"), true);
+    assert.equal(isSkipped("apps/web/public/locales/en/translation.json"), false);
+    assert.equal(isSkipped("docs/Guide.md"), false);
+  });
+
+  it("allows a baseline count and reports anything beyond it", () => {
+    const findings = [
+      { file: "a.md", word: "colour", use: "color" },
+      { file: "a.md", word: "Colour", use: "color" },
+      { file: "b.md", word: "cancelled", use: "canceling / canceled" },
+    ];
+    const result = applyBaseline(findings, { "a.md": { colour: 1 } });
+    assert.equal(result.baselined, 1);
+    assert.deepEqual(result.kept.map((hit) => hit.file), ["a.md", "b.md"]);
   });
 
   it("leaves valid US variants and names alone", () => {

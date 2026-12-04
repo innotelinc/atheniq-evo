@@ -11,8 +11,15 @@
  *
  *   npm run check:us-english                      # the whole repository
  *   node scripts/check-us-english.mjs apps/bridge # one project, or any paths
+ *   node scripts/check-us-english.mjs --write-baseline scripts/us-english-baseline.json
+ *   node scripts/check-us-english.mjs --baseline scripts/us-english-baseline.json
  *
- * Exit status: 0 clean, 1 findings, 2 not inside a Git checkout.
+ * A baseline records today's findings so a fork with pre-existing debt can adopt
+ * the guard: an occurrence beyond the recorded count still fails. Generated
+ * lockfiles and non-English translation catalogs are not this project's prose
+ * and are skipped.
+ *
+ * Exit status: 0 clean, 1 findings, 2 no Git checkout or unreadable baseline.
  *
  * RULES is the authority on what counts as British; add a pair there rather
  * than changing text by hand. A legitimate quotation can be exempted two ways:
@@ -33,7 +40,7 @@
  * (draught beer).
  */
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
 const RULES = [
@@ -135,6 +142,20 @@ const ALLOWED_FILES = new Set(["scripts/check-us-english.mjs", "scripts/check-us
 /** A line carrying this marker is a quotation, not this repository's spelling. */
 const IGNORE_MARKER = "us-english-ignore";
 
+/** Generated manifests: their strings belong to dependencies, not this prose. */
+const LOCKFILE = /(^|\/)(package-lock\.json|npm-shrinkwrap\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lockb?|Cargo\.lock|poetry\.lock|uv\.lock|Pipfile\.lock|composer\.lock|Gemfile\.lock)$/;
+
+/** Translation catalogs: only the English one is this project's text. */
+const TRANSLATION_CATALOG = /(^|\/)(locales?)\/([^/]+)\//;
+
+/** Whether this path is outside what the guard checks. */
+export function isSkipped(file) {
+  if (ALLOWED_FILES.has(file)) return true;
+  if (LOCKFILE.test(file)) return true;
+  const catalog = TRANSLATION_CATALOG.exec(file);
+  return Boolean(catalog && !/^en(?:[-_]|$)/i.test(catalog[3]));
+}
+
 const COMBINED = new RegExp(`\\b(?:${RULES.map((rule) => rule.pattern).join("|")})\\b`, "gi");
 const MATCHERS = RULES.map((rule) => ({ use: rule.use, regex: new RegExp(`^(?:${rule.pattern})$`, "i") }));
 
@@ -152,6 +173,46 @@ export function findBritish(text) {
   return found;
 }
 
+/** Allow up to the recorded count of each word in each file; keep the rest. */
+export function applyBaseline(findings, baseline) {
+  const remaining = new Map();
+  for (const [file, words] of Object.entries(baseline ?? {})) {
+    for (const [word, count] of Object.entries(words ?? {})) {
+      remaining.set(`${file}\0${word}`, Number(count) || 0);
+    }
+  }
+
+  const kept = [];
+  for (const finding of findings) {
+    const key = `${finding.file}\0${finding.word.toLowerCase()}`;
+    const left = remaining.get(key) ?? 0;
+    if (left > 0) remaining.set(key, left - 1);
+    else kept.push(finding);
+  }
+  return { kept, baselined: findings.length - kept.length };
+}
+
+function loadBaseline(path) {
+  const data = JSON.parse(readFileSync(path, "utf8"));
+  return data && typeof data.findings === "object" ? data.findings : data;
+}
+
+/** Record every current finding, sorted, so the file diffs cleanly. */
+function writeBaseline(findings, path) {
+  const byFile = {};
+  for (const finding of findings) {
+    const word = finding.word.toLowerCase();
+    byFile[finding.file] ??= {};
+    byFile[finding.file][word] = (byFile[finding.file][word] ?? 0) + 1;
+  }
+  const recorded = {};
+  for (const file of Object.keys(byFile).sort()) {
+    recorded[file] = {};
+    for (const word of Object.keys(byFile[file]).sort()) recorded[file][word] = byFile[file][word];
+  }
+  writeFileSync(path, `${JSON.stringify({ version: 1, findings: recorded }, null, 2)}\n`);
+}
+
 /** Every tracked path, NUL-separated so a name with spaces stays one entry. */
 function trackedFiles(paths) {
   const args = ["ls-files", "-z"];
@@ -160,7 +221,7 @@ function trackedFiles(paths) {
   return output.toString("utf8").split("\0").filter(Boolean);
 }
 
-function main(paths) {
+function main(paths, options = {}) {
   const scope = paths.length > 0 ? paths.join(" ") : "repository";
   let files;
   try {
@@ -174,7 +235,7 @@ function main(paths) {
   let scanned = 0;
 
   for (const file of files) {
-    if (ALLOWED_FILES.has(file)) continue;
+    if (isSkipped(file)) continue;
 
     let bytes;
     try {
@@ -197,22 +258,52 @@ function main(paths) {
     });
   }
 
-  if (findings.length === 0) {
-    console.log(`check-us-english: ${scope} — ${scanned} tracked text file(s), ok`);
+  if (options.writeBaseline) {
+    writeBaseline(findings, options.writeBaseline);
+    console.log(`check-us-english: wrote ${findings.length} finding(s) to ${options.writeBaseline}`);
     return 0;
   }
 
-  console.error(`check-us-english: ${findings.length} British spelling(s) in ${scope}:`);
+  let baselined = 0;
+  let reported = findings;
+  if (options.baseline) {
+    let baseline;
+    try {
+      baseline = loadBaseline(options.baseline);
+    } catch {
+      console.error(`check-us-english: cannot read baseline ${options.baseline}`);
+      return 2;
+    }
+    const result = applyBaseline(findings, baseline);
+    reported = result.kept;
+    baselined = result.baselined;
+  }
+
+  if (reported.length === 0) {
+    const suffix = baselined > 0 ? `, ${baselined} baselined` : "";
+    console.log(`check-us-english: ${scope} — ${scanned} tracked text file(s)${suffix}, ok`);
+    return 0;
+  }
+
+  console.error(`check-us-english: ${reported.length} British spelling(s) in ${scope}:`);
   console.error("");
-  for (const finding of findings.slice(0, 200)) {
+  for (const finding of reported.slice(0, 200)) {
     console.error(`  ${finding.file}:${finding.line}  ${finding.word} → use "${finding.use}"`);
   }
-  if (findings.length > 200) console.error(`  … and ${findings.length - 200} more`);
+  if (reported.length > 200) console.error(`  … and ${reported.length - 200} more`);
   console.error("");
   console.error("Use the US form, or put `us-english-ignore` on a line that quotes one.");
   return 1;
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  process.exitCode = main(process.argv.slice(2));
+  const args = process.argv.slice(2);
+  const options = {};
+  const paths = [];
+  for (let index = 0; index < args.length; index += 1) {
+    if (args[index] === "--baseline") options.baseline = args[(index += 1)];
+    else if (args[index] === "--write-baseline") options.writeBaseline = args[(index += 1)];
+    else paths.push(args[index]);
+  }
+  process.exitCode = main(paths, options);
 }
