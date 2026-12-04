@@ -7,7 +7,7 @@ in front of the old host, so each slice moves the surface *and* the records it
 reads into `apps/institution`, and the console stops answering that surface when
 the slice is proven.
 
-The console is `upstream/atheniq-console` (Next.js, pinned at `fed4a07b` in
+The console is `upstream/atheniq-console` (Next.js, pinned at `edf5d207` in
 `upstream.lock.json`; its deltas are committed there, so this repo carries no
 patch for it). The sizes below were measured at `48cc22c`, the commit this port
 was scoped from — not at the pin, which moved for the 1.1.0 release — so read

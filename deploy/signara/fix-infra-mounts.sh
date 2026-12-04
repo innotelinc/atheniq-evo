@@ -24,7 +24,7 @@ set -euo pipefail
 
 APP="${SIGNARA_APP_DIR:-/data/coolify/applications/4vzo0yw5ipz3m8cx9fuptr4d}"
 GIT_URL="${SIGNARA_GIT_URL:-https://github.com/innotelinc/signara.git}"
-COMMIT="${SIGNARA_COMMIT:-18018259cbed0e9b4c84b02844ee59110982bfd1}"
+COMMIT="${SIGNARA_COMMIT:-84dc670326fce02a2863e005388ff9fc872177db}"
 PW_FILE="$APP/infra/secrets/smtp_password"
 
 # Every relative file mount in docker-compose.prod.yml. Each has to be a regular

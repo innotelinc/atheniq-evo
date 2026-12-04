@@ -65,7 +65,7 @@ Cerulean mints for this path is scoped to `cerulean/signara` alone.
 cd /srv            # any directory on the Docker host
 git clone https://github.com/innotelinc/signara.git
 cd signara
-git checkout 18018259cbed0e9b4c84b02844ee59110982bfd1   # the revision this estate was set up from
+git checkout 84dc670326fce02a2863e005388ff9fc872177db   # the revision this estate was set up from
 cp /path/to/atheniq-evo/deploy/signara/estate.env .env   # then resolve every __SET_FROM_VAULT__
 chmod 600 .env
 ./setup.sh --production
@@ -365,7 +365,7 @@ auth is working (see the forward-auth failure recorded above).
 way the *Proves it* lines below say to. Step 2 installs the volume guard at
 `/usr/local/bin/volume-preflight.sh`; a missing guard leaves every dependent
 service waiting, so the stack never starts. It refuses to copy a `--source` tree
-that is not the pinned `18018259cb` commit unless you also pass
+that is not the pinned `84dc670326` commit unless you also pass
 `--allow-other-commit`, and its `OK 1/4` line names the commit it actually copied. It also refuses an
 application directory outside `/data/coolify/applications/`: retarget it with
 `SIGNARA_APP_DIR`, and add `SIGNARA_ALLOW_OTHER_APP_DIR=1` only for a path that
