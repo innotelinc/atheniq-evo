@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Put the repository's infra/ tree into the Coolify application directory, so the
-# compose file's relative file bind mounts resolve, and write the SMTP submission
-# password file those mounts need at mode 0444.
+# compose file's relative file bind mounts resolve, install the volume guard the
+# compose mounts from /usr/local/bin, and write the SMTP submission password file
+# those mounts need at mode 0444.
 #
 # Run as root on the i3 deploy host (192.168.1.53). Idempotent: a second run
 # changes nothing, prints the same three OK lines, and leaves an existing
@@ -23,7 +24,7 @@ set -euo pipefail
 
 APP="${SIGNARA_APP_DIR:-/data/coolify/applications/4vzo0yw5ipz3m8cx9fuptr4d}"
 GIT_URL="${SIGNARA_GIT_URL:-https://github.com/innotelinc/signara.git}"
-COMMIT="${SIGNARA_COMMIT:-6555303fce6932bb2118905321b933321a7b369c}"
+COMMIT="${SIGNARA_COMMIT:-18018259cbed0e9b4c84b02844ee59110982bfd1}"
 PW_FILE="$APP/infra/secrets/smtp_password"
 
 # Every relative file mount in docker-compose.prod.yml. Each has to be a regular
@@ -153,18 +154,26 @@ fi
 
 # Count the tree without the password file, so the line reads the same on every run.
 files="$(find "$APP/infra" -type f ! -name smtp_password | wc -l | tr -d ' ')"
-printf 'OK 1/3 infra/ tree at %s matches %s (%s files, %s mount sources)\n' \
+printf 'OK 1/4 infra/ tree at %s matches %s (%s files, %s mount sources)\n' \
   "$APP" "$LABEL" "$files" "${#MOUNT_SOURCES[@]}"
 
-# --- step 2: no mount source may be a directory -----------------------------
+# --- step 2: the volume guard the compose mounts from a host path -------------
+
+GUARD_SRC="$APP/infra/docker/volume-preflight.sh"
+GUARD_DST=/usr/local/bin/volume-preflight.sh
+[ -f "$GUARD_SRC" ] || die "$GUARD_SRC is missing; docker-compose.prod.yml mounts $GUARD_DST"
+install -m 0755 -- "$GUARD_SRC" "$GUARD_DST"
+printf 'OK 2/4 volume guard installed at %s from %s\n' "$GUARD_DST" "$GUARD_SRC"
+
+# --- step 3: no mount source may be a directory -----------------------------
 
 dirs="$(find "$APP/infra" -mindepth 1 -type d \
   \( -name '*.yml' -o -name '*.sh' -o -name '*.py' -o -name '*.tmpl' \) \
   -print 2>/dev/null || true)"
 [ -z "$dirs" ] || die "these mount sources are still directories: $(tr '\n' ' ' <<<"$dirs")"
-printf 'OK 2/3 no mount source under %s/infra is a directory\n' "$APP"
+printf 'OK 3/4 no mount source under %s/infra is a directory\n' "$APP"
 
-# --- step 3: the SMTP password file, mode 0444 ------------------------------
+# --- step 4: the SMTP password file, mode 0444 ------------------------------
 
 write_pw() {
   local pw="$1" tmp
@@ -209,7 +218,7 @@ mode="$(stat -c '%a' -- "$PW_FILE")"
 size="$(wc -c < "$PW_FILE" | tr -d ' ')"
 [ "$mode" = "444" ] || die "$PW_FILE has mode $mode, expected 444"
 [ "$size" -gt 0 ] || die "$PW_FILE is empty"
-printf 'OK 3/3 %s is a regular file, mode 0444, %s bytes\n' "$PW_FILE" "$size"
+printf 'OK 4/4 %s is a regular file, mode 0444, %s bytes\n' "$PW_FILE" "$size"
 
 # --- final gate: every mount source resolves to a regular file --------------
 

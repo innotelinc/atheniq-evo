@@ -65,14 +65,17 @@ Cerulean mints for this path is scoped to `cerulean/signara` alone.
 cd /srv            # any directory on the Docker host
 git clone https://github.com/innotelinc/signara.git
 cd signara
-git checkout dbc7d260deef74dc2cbe6ef30ba90ee4fde576f2   # the revision this estate was set up from
+git checkout 18018259cbed0e9b4c84b02844ee59110982bfd1   # the revision this estate was set up from
 cp /path/to/atheniq-evo/deploy/signara/estate.env .env   # then resolve every __SET_FROM_VAULT__
 chmod 600 .env
 ./setup.sh --production
 ```
 
 `setup.sh --production` generates any missing secret, starts Postgres/Redis/
-storage/Meilisearch, builds api+web, runs migrations and starts the stack. Set
+storage/Meilisearch, builds api+web, runs migrations and starts the stack. It also
+installs the volume guard at `/usr/local/bin/volume-preflight.sh`; if it cannot
+write there, install `infra/docker/volume-preflight.sh` yourself before the first
+start, because services wait on that preflight. Set
 `AUTHENTIK_MODE=remote` (the template already does) to use the estate's
 existing Authentik instead of Signara's local copy. On a host without build
 tooling, add `--use-images` to pull the published images.
@@ -358,17 +361,19 @@ root path in is Coolify's own server terminal — **Servers → i3-local → Ter
 auth is working (see the forward-auth failure recorded above).
 
 `deploy/signara/fix-infra-mounts.sh` is the one-shot, idempotent version of steps
-1–3: copy it to the host, run it as root, and check its three `OK n/3` lines the
-way the *Proves it* lines below say to. It refuses to copy a `--source` tree that
-is not the pinned `6555303` commit unless you also pass `--allow-other-commit`,
-and its `OK 1/3` line names the commit it actually copied. It also refuses an
+1–3, plus the volume guard: copy it to the host, run it as root, and check its four `OK n/4` lines the
+way the *Proves it* lines below say to. Step 2 installs the volume guard at
+`/usr/local/bin/volume-preflight.sh`; a missing guard leaves every dependent
+service waiting, so the stack never starts. It refuses to copy a `--source` tree
+that is not the pinned `18018259cb` commit unless you also pass
+`--allow-other-commit`, and its `OK 1/4` line names the commit it actually copied. It also refuses an
 application directory outside `/data/coolify/applications/`: retarget it with
 `SIGNARA_APP_DIR`, and add `SIGNARA_ALLOW_OTHER_APP_DIR=1` only for a path that
 really is that app's. An existing password file is left alone, so a 36-byte
 placeholder stays until it is replaced: with `--replace-password` the script
 copies the old value to `/root/smtp_password.bak` (mode 0600; override the path
 with `SIGNARA_PW_BACKUP`), prints `backed up …` and `replaced …` ahead of the
-same `OK 3/3` line, and still refuses an empty password, so a failed run leaves
+same `OK 4/4` line, and still refuses an empty password, so a failed run leaves
 the old file in place. The manual commands stay as the fallback for when the
 script cannot run; change both together.
 
