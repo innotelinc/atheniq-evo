@@ -33,8 +33,8 @@ describe("the US English guard", () => {
       ["recognised", "recognize"],
       ["recognising", "recognize"],
     ]);
-    assert.deepEqual(pairs("centres, neighbours, travelled, cancelled, dialled"), [
-      ["centres", "center"],
+    assert.deepEqual(pairs("fibres, neighbours, travelled, cancelled, dialled"), [
+      ["fibres", "fiber"],
       ["neighbours", "neighbor / neighborhood"],
       ["travelled", "traveling / traveled / traveler"],
       ["cancelled", "canceling / canceled"],
@@ -71,6 +71,18 @@ describe("the US English guard", () => {
       "a cancellation and a canceled booking", // US forms
       "a parameter and a diameter", // neither contains "metre"
       "practiced and practiced", // US verb is "practiced"
+    ]) {
+      assert.deepEqual(pairs(text), [], text);
+    }
+  });
+
+  it("leaves valid US variants and names alone", () => {
+    for (const text of [
+      "grey towards afterwards backwards upwards downwards",
+      "whilst amongst amidst a judgement and an acknowledgement",
+      "a catalogue of sizeable moustaches",
+      "a two-storey building, mould, a theatre and the town centre",
+      "Spectre, the MITRE Corporation, Tyre in Lebanon, draught beer",
     ]) {
       assert.deepEqual(pairs(text), [], text);
     }

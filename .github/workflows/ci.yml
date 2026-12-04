@@ -18,19 +18,6 @@ jobs:
           node-version: "22"
           cache: npm
 
-      # Cheap and dependency-free: it reads the tracked files with git, so a
-      # British spelling fails here before the install instead of after the
-      # build. One pass per project names the owner of a finding, then one pass
-      # covers the root files and every directory no project owns (scripts,
-      # docs, deploy, patches, .github). The `.env` templates are tracked, so
-      # they are covered too.
-      - name: US English in every project
-        run: |
-          for project in apps/bridge apps/institution packages/contracts web/landing; do
-            node scripts/check-us-english.mjs "$project"
-          done
-          node scripts/check-us-english.mjs .
-
       # check:compose asserts that the env_file Compose mounts holds literal
       # values, and a checkout has no .env (it is gitignored). The template is
       # literal throughout, so it is enough for the guard.

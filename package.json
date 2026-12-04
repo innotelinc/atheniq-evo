@@ -23,7 +23,7 @@
     "probe:edge": "node scripts/probe-edge.mjs",
     "up": "bash scripts/up.sh",
     "deploy:coolify": "node scripts/coolify-deploy.mjs",
-    "check": "npm run check:compose && npm run typecheck && npm test",
+    "check": "npm run check:us-english && npm run check:compose && npm run typecheck && npm test",
     "site": "node apps/institution/src/main.ts",
     "site:dev": "node --watch apps/institution/src/main.ts",
     "purge:demo": "node apps/institution/src/purge-cli.ts",
