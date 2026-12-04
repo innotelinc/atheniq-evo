@@ -6,7 +6,7 @@
       "name": "openedx-platform",
       "role": "LMS \u2014 delivers courseware and holds the gradebook",
       "repo": "https://github.com/innotelinc/openedx-platform.git",
-      "commit": "a6e6a8cd5b086cfeae54593039fd83cd1b6812d7",
+      "commit": "6658c6c1ed7da14eda1721df96ef683bb473fd29",
       "path": "upstream/openedx-platform",
       "patched": false
     },
@@ -14,7 +14,7 @@
       "name": "OpenMAIC",
       "role": "In-class AI instruction \u2014 generates and runs the AI classroom",
       "repo": "https://github.com/innotelinc/OpenMAIC.git",
-      "commit": "13240bfe6480295ff1ad0d16cb3be1630746ea05",
+      "commit": "eb4267133062dfbeb271803a691c246122bb8489",
       "path": "upstream/OpenMAIC",
       "patched": true
     },
