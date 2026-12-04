@@ -10,11 +10,11 @@
  * LMS sync.
  *
  * One JSON file, written atomically. `content.ts` is the seed: the first boot of
- * a new data directory materialises the Institute's published catalog so the
+ * a new data directory materializes the Institute's published catalog so the
  * service never starts with an empty catalog behind a live public site.
  *
  * Courses are matched to the LMS by course code, not by the full runtime key:
- * the LMS may serve the same subject under another organisation or term, and a
+ * the LMS may serve the same subject under another organization or term, and a
  * code is the one identifier the registrar and the catalog both hold.
  */
 

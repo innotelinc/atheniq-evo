@@ -4,7 +4,7 @@
  *
  * The gate in apps/institution/Dockerfile runs `scripts/bootstrap.sh` and then
  * `npm test` before the runtime image is assembled. That is only useful if a
- * deploy can be checked afterwards, so this script turns the stage's own
+ * deploy can be checked afterward, so this script turns the stage's own
  * evidence into a file the runtime image copies and `/health` serves:
  *
  *   node scripts/build-stamp.mjs --test-log /src/build/test.log --out /src/build/build-info.json
@@ -45,7 +45,7 @@ function walk(directory, files = []) {
   return files;
 }
 
-/** File bytes, with line endings normalised so a CRLF checkout digests the same. */
+/** File bytes, with line endings normalized so a CRLF checkout digests the same. */
 function contents(file) {
   const bytes = readFileSync(file);
   if (bytes.includes(0)) return bytes;

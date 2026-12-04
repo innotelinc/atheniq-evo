@@ -131,7 +131,7 @@ registrar's roster, and the LMS sync.
   retired course.
 - **Draft versus published.** Only a published course is listed for students and
   open for registration. A draft is a registrar's working record.
-- **The seed is `content.ts`.** A new data directory materialises the published
+- **The seed is `content.ts`.** A new data directory materializes the published
   curriculum on first boot, so the public site never points at an empty catalog.
   After that the file is the source of truth.
 
@@ -286,7 +286,7 @@ atomically with mode 0600. That is honest for one institution on one process and
 wrong for a university with concurrent registrars:
 
 - **Single writer.** Writes are synchronous, so two processes pointed at the same
-  file will not serialise. Run exactly one institution container.
+  file will not serialize. Run exactly one institution container.
 - **No query surface.** Reports are computed in memory. A few thousand students
   is fine; a hundred thousand is not.
 - **No audit log.** The file records decisions (`decidedAt`, `decisionNote`,
@@ -436,7 +436,7 @@ host. A JSON registry with no restore rehearsal is not a backup.
 
 **Demonstration records.** `INSTITUTION_SEED_DEMO` writes records carrying
 `"provenance": "demo"`. The purge removes those, plus unmarked records from
-releases before that field, which it recognises by their fixed seed ids
+releases before that field, which it recognizes by their fixed seed ids
 (`app_demo0001`, `lrn_demo0001`). It never matches a name or an email: a real
 applicant may share the demo student's name.
 

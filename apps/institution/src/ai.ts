@@ -108,24 +108,24 @@ export function rulesDraft(prompt: string): CourseDraft {
       lessons: [
         { title: `What ${topic} is — and is not`, type: "lecture", minutes: 45 },
         { title: "Core vocabulary and a worked example", type: "reading", minutes: 40 },
-        { title: "Practice set: recognise the pattern", type: "practice", minutes: 60 },
+        { title: "Practice set: recognize the pattern", type: "practice", minutes: 60 },
       ],
       assessment: "A short written analysis of one real case, with the assumptions named.",
     },
     {
       title: `Working with ${topic}`,
-      summary: `Build the artefact: the tools, the data and the decisions that determine whether the result means anything.`,
+      summary: `Build the artifact: the tools, the data and the decisions that determine whether the result means anything.`,
       lessons: [
         { title: "Tooling and setup", type: "lab", minutes: 60 },
         { title: "A complete worked build", type: "lecture", minutes: 50 },
         { title: "Studio: build it yourself", type: "lab", minutes: 90 },
         { title: "Critique: what would falsify this?", type: "discussion", minutes: 45 },
       ],
-      assessment: "A working artefact submitted with a short methods note.",
+      assessment: "A working artifact submitted with a short methods note.",
     },
     {
       title: `Judging ${topic}`,
-      summary: "Evaluation, failure modes and the evidence a sceptical reader would accept.",
+      summary: "Evaluation, failure modes and the evidence a skeptical reader would accept.",
       lessons: [
         { title: "Evaluation design", type: "lecture", minutes: 45 },
         { title: "Failure modes and incident review", type: "reading", minutes: 40 },
@@ -148,10 +148,10 @@ export function rulesDraft(prompt: string): CourseDraft {
   return {
     title,
     summary: `An AthenIQ course on ${topic}. Studio teaching, a real build and assessment by what you can defend rather than what you can recall.`,
-    description: `This course treats ${topic} as a practice rather than a survey. Each module ends in something you make: an analysis, an artefact, an evaluation plan and a defended project. Teaching happens in studios of no more than eighteen, and the AI classroom runs alongside the material for practice and questioning — never as the examiner.`,
+    description: `This course treats ${topic} as a practice rather than a survey. Each module ends in something you make: an analysis, an artifact, an evaluation plan and a defended project. Teaching happens in studios of no more than eighteen, and the AI classroom runs alongside the material for practice and questioning — never as the examiner.`,
     outcomes: [
       `Explain the central claims of ${topic} and the assumptions they rest on.`,
-      `Build a working artefact that demonstrates ${topic} in practice.`,
+      `Build a working artifact that demonstrates ${topic} in practice.`,
       "Design an evaluation with a stated baseline and a stopping rule.",
       "Present and defend a technical choice to expert and non-expert audiences.",
     ],

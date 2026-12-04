@@ -193,7 +193,7 @@ export const COURSES: Course[] = [
     instructor: "Dr. Amara Okonjo",
     format: "Studio · 12 weeks",
     summary:
-      "What learning systems actually do: representation, search, optimisation and the assumptions behind a model. Built around weekly problem studios rather than lectures.",
+      "What learning systems actually do: representation, search, optimization and the assumptions behind a model. Built around weekly problem studios rather than lectures.",
     seats: 36,
     weeks: 12,
   },
@@ -284,7 +284,7 @@ export const COURSES: Course[] = [
     instructor: "Dr. Amara Okonjo",
     format: "Studio · 12 weeks",
     summary:
-      "Train, evaluate and serve modern networks. Attention, optimisation, data curation and the failure modes that benchmarks hide.",
+      "Train, evaluate and serve modern networks. Attention, optimization, data curation and the failure modes that benchmarks hide.",
     seats: 24,
     weeks: 12,
   },
@@ -563,7 +563,7 @@ export const PRINCIPLES = [
   },
   {
     title: "Build, then defend",
-    body: "Assessment is a working artefact and an oral defense. You are examined on what you can justify, not what you can recall.",
+    body: "Assessment is a working artifact and an oral defense. You are examined on what you can justify, not what you can recall.",
   },
   {
     title: "AI in the room",

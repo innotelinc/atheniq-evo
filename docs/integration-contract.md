@@ -40,7 +40,7 @@ x-atheniq-signature: hex( HMAC-SHA256( BRIDGE_HOOK_SECRET, `${timestamp}.${rawBo
 
 Refused when either header is missing, the timestamp is not numeric, the clock
 skew exceeds **300 seconds**, or the digest differs. The body is verified
-verbatim, so re-serialising it invalidates the signature.
+verbatim, so re-serializing it invalidates the signature.
 
 ## The classroom token
 

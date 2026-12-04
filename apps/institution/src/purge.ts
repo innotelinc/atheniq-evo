@@ -3,7 +3,7 @@
  *
  * New seeds carry `provenance: "demo"` on every record they write. Volumes
  * created before that marker existed still contain the seed's fixed ids, so the
- * purge recognises both shapes. Real records are never identified by name or
+ * purge recognizes both shapes. Real records are never identified by name or
  * email: a person may legitimately share the demo student's name.
  */
 

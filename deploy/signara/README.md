@@ -95,10 +95,10 @@ curl -fsS https://api.signara.innotel.us/ready   # through the edge
 Awards are submitted with an API key, not a user session. Signara accepts it as
 `X-API-Key: sgn_…` and creates keys with `POST /api/v1/api-keys`.
 
-1. Sign in to the Signara app with Authentik as an organisation admin.
+1. Sign in to the Signara app with Authentik as an organization admin.
 2. Create an API key (`POST /api/v1/api-keys`, or the app's API-key screen) with
    the document, signature and certificate permissions for the Institute's
-   organisation.
+   organization.
 3. Put it in the console's **Integrations** page as `SIGNARA_API_KEY`, with
    `SIGNARA_API_URL` set to the **API** host (`https://api.signara.innotel.us`,
    no path). The console's Health page probes
@@ -236,7 +236,7 @@ then returns to the Authentik user portal without a proxy session, with that
 portal signed in; `/outpost.goauthentik.io/start?rd=…` behaves the same. Until
 that SSO is repaired, the deployment log, the container state and the
 server-terminal route below are all closed, so this file records the stack's
-behaviour from outside rather than Coolify's status for the run.
+behavior from outside rather than Coolify's status for the run.
 
 After that failed deployment the environment-variable table still reads **`1–10
 of 180`**, the same 180 rows it had before the deploy: read while it ran and again
@@ -655,7 +655,7 @@ The `--user 0:0` is load-bearing: the image runs as `nobody`, which cannot stat
 the 0600 rendered file and answers `permission denied` instead of reading it.
 
 Setting `SMTP_TLS_SERVERNAME=mail.innotel.us` also silences the entrypoint's
-warning about verification: left unset it warns that the dialled address is what
+warning about verification: left unset it warns that the dialed address is what
 the relay's certificate gets checked against.
 
 A password from elsewhere still works by hand:

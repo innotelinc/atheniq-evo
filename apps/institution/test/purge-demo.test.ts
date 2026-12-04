@@ -115,7 +115,7 @@ test("purge removes marked demo records and their enrollments, leaving counters 
   assert.deepEqual(again.removed, { applications: 0, students: 0, enrollments: 0 });
 });
 
-test("purge recognises unmarked volumes from before the provenance field", () => {
+test("purge recognizes unmarked volumes from before the provenance field", () => {
   const legacy = fixture();
   const demoStudent = legacy.students.find((item) => item.id === "lrn_demo0001");
   const demoApplication = legacy.applications.find((item) => item.id === "app_demo0001");

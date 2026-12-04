@@ -124,12 +124,12 @@ const pg = new EmbeddedPostgres({
   port: 55432,
   persistent: true,
   // Windows initdb defaults to WIN1252, which cannot store the multilingual
-  // content a classroom generates. Re-initialise with these flags if you see
+  // content a classroom generates. Re-initialize with these flags if you see
   // encoding errors; delete ./pgdata first.
   initdbFlags: ["--encoding=UTF8", "--locale=C"],
 });
 
-await pg.initialise();
+await pg.initialize();
 await pg.start();
 await pg.createDatabase("openmaic");
 console.log("postgres on 127.0.0.1:55432");

@@ -1288,7 +1288,7 @@ export function createInstitutionServer(deps: ServerDeps) {
   }
 }
 
-function normaliseAddress(value: string): string | null {
+function normalizeAddress(value: string): string | null {
   let candidate = value.trim();
   if (!candidate) return null;
   if (candidate.startsWith("[")) {
@@ -1313,7 +1313,7 @@ function normaliseAddress(value: string): string | null {
  * header falls back to the peer instead of inventing a key.
  */
 function ipOf(request: IncomingMessage, config: InstitutionConfig): string {
-  const peer = normaliseAddress(request.socket.remoteAddress ?? "") ?? "unknown";
+  const peer = normalizeAddress(request.socket.remoteAddress ?? "") ?? "unknown";
   if (!config.trustProxy) return peer;
 
   const forwarded = request.headers["x-forwarded-for"];
@@ -1322,7 +1322,7 @@ function ipOf(request: IncomingMessage, config: InstitutionConfig): string {
 
   const hops = value.split(",");
   for (let index = hops.length - 1; index >= 0; index -= 1) {
-    const address = normaliseAddress(hops[index] ?? "");
+    const address = normalizeAddress(hops[index] ?? "");
     if (address) return address;
   }
   return peer;

@@ -18,7 +18,7 @@ services:
   # The registry volume is created by Docker as root, but the service runs as
   # the image's `node` user (uid 1000). Without this one-shot step a fresh
   # volume makes the first write fail and the container restart-loop. It runs
-  # to completion before `institution` starts, and is a no-op afterwards.
+  # to completion before `institution` starts, and is a no-op afterward.
   data-init:
     image: alpine:3.20
     restart: "no"

@@ -220,7 +220,7 @@ test("the setup file boots a complete configuration, and a non-empty env wins", 
   assert.ok(overridden.warnings.some((warning) => /overrides setup\.json/.test(warning)));
 });
 
-test("a fresh install is recognised only when nothing is configured", () => {
+test("a fresh install is recognized only when nothing is configured", () => {
   assert.equal(missingBootstrapValues({}), true);
   assert.equal(missingBootstrapValues({ SESSION_SECRET: "" }), true);
   assert.equal(missingBootstrapValues({ SESSION_SECRET: "x" }), false);

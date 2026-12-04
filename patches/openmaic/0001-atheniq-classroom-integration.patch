@@ -230,17 +230,17 @@ index 0000000..b56a5ba
 +  const [detail, setDetail] = useState('');
 +
 +  useEffect(() => {
-+    let cancelled = false;
++    let canceled = false;
 +    fetch('/api/atheniq/classroom', { headers: { accept: 'application/json' } })
 +      .then((response) => (response.ok ? response.json() : { bridged: false }))
 +      .then((value: Binding) => {
-+        if (!cancelled) setBinding(value);
++        if (!canceled) setBinding(value);
 +      })
 +      .catch(() => {
-+        if (!cancelled) setBinding({ bridged: false });
++        if (!canceled) setBinding({ bridged: false });
 +      });
 +    return () => {
-+      cancelled = true;
++      canceled = true;
 +    };
 +  }, []);
 +
