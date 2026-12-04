@@ -6,7 +6,7 @@
       "name": "openedx-platform",
       "role": "LMS \u2014 delivers courseware and holds the gradebook",
       "repo": "https://github.com/innotelinc/openedx-platform.git",
-      "commit": "9c3de308c73478eb67ef8ad2fa5fd476ba8718c7",
+      "commit": "49a4840d2fbdf6aa5882f2656fe49936ada5fa9a",
       "path": "upstream/openedx-platform",
       "patched": false
     },
@@ -14,7 +14,7 @@
       "name": "OpenMAIC",
       "role": "In-class AI instruction \u2014 generates and runs the AI classroom",
       "repo": "https://github.com/innotelinc/OpenMAIC.git",
-      "commit": "79f4115f8480811ea9598298f14899f62892a0df",
+      "commit": "722614b98cfe36a69f1ca3c77d87e8cc0c63de1f",
       "path": "upstream/OpenMAIC",
       "patched": true
     },
@@ -22,7 +22,7 @@
       "name": "signara",
       "role": "Signing and certificate/degree issuance",
       "repo": "https://github.com/innotelinc/signara.git",
-      "commit": "dbc7d260deef74dc2cbe6ef30ba90ee4fde576f2",
+      "commit": "18018259cbed0e9b4c84b02844ee59110982bfd1",
       "path": "upstream/signara",
       "patched": false
     },
@@ -30,7 +30,7 @@
       "name": "atheniq-console",
       "role": "Management console and student portal \u2014 the academic record",
       "repo": "https://github.com/innotelinc/atheniq-console.git",
-      "commit": "97b4f06bd9645e8f919074b0656f5beb8097b0ec",
+      "commit": "fed4a079401b35e8f368444020712cc755c791b8",
       "path": "upstream/atheniq-console",
       "patched": false
     }
