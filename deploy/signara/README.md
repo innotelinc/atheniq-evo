@@ -268,7 +268,7 @@ are recorded as **Failed** in that copy's history, and its compose containers
 sat in a restart loop until the app was deleted.
 
 The i3 copy did have a container set, but never a healthy one: its deployments on
-`i3-local` ran 17m 20s (Failed), 37m 46s (Cancelled) and 25m 44s (Failed), the
+`i3-local` ran 17m 20s (Failed), 37m 46s (Cancelled) and 25m 44s (Failed), the<!-- us-english-ignore: Coolify's own status label -->
 last one on `6555303`, and the two failures end on a bind mount (below). That
 copy's environment page listed the 346 duplicated rows described above, all marked
 "Used by Compose", and the containers Coolify did start sat in `Restarting`. It is

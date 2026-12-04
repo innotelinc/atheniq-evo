@@ -4,6 +4,9 @@
   "private": true,
   "type": "module",
   "description": "The wire contract shared by the AthenIQ bridge, the console, OpenMAIC and the LMS adapters.",
+  "scripts": {
+    "check:us-english": "node ../../scripts/check-us-english.mjs ."
+  },
   "exports": {
     ".": "./src/index.ts"
   },

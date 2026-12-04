@@ -58,7 +58,7 @@ The institution's staff session is HMAC-signed and owns `atheniq_staff`; the
 console has its own login, TOTP and passkeys. Until one platform has one sign-in,
 each ported surface arrives behind a second login instead of replacing one.
 
-- Move the console's TOTP enrolment and passkey records into the institution's
+- Move the console's TOTP enrollment and passkey records into the institution's
   staff model, or adopt OIDC against the estate's Authentik (`docs/institution.md`
   already names that as the end state).
 - **Proven by:** signing in once at the registrar, then reaching a ported staff
