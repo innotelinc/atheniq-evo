@@ -6,7 +6,7 @@
       "name": "openedx-platform",
       "role": "LMS \u2014 delivers courseware and holds the gradebook",
       "repo": "https://github.com/innotelinc/openedx-platform.git",
-      "commit": "63e676aec5457669a0e085565d05bbb61a70a65d",
+      "commit": "95c06cc1febe1038e501ff39c562630f5fb43a53",
       "path": "upstream/openedx-platform",
       "patched": false
     },
