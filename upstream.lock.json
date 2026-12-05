@@ -14,7 +14,7 @@
       "name": "OpenMAIC",
       "role": "In-class AI instruction \u2014 generates and runs the AI classroom",
       "repo": "https://github.com/innotelinc/OpenMAIC.git",
-      "commit": "eb4267133062dfbeb271803a691c246122bb8489",
+      "commit": "33d94889d336a0e820c771ba7d73dea0a1cfc8c3",
       "path": "upstream/OpenMAIC",
       "patched": true
     },
