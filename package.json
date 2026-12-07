@@ -15,11 +15,12 @@
   "scripts": {
     "start": "node apps/bridge/src/main.ts",
     "dev": "node --watch apps/bridge/src/main.ts",
-    "test": "node --test apps/bridge/test/auth.test.ts apps/bridge/test/flow.test.ts apps/institution/test/institution.test.ts apps/institution/test/mail.test.ts apps/institution/test/catalog.test.ts apps/institution/test/setup.test.ts apps/institution/test/signin-limiter.test.ts apps/institution/test/purge-demo.test.ts apps/institution/test/institute-api.test.ts apps/institution/test/verify.test.ts apps/institution/test/health.test.ts scripts/probe-edge.test.mjs scripts/check-us-english.test.mjs",
+    "test": "node --test apps/bridge/test/auth.test.ts apps/bridge/test/flow.test.ts apps/institution/test/institution.test.ts apps/institution/test/mail.test.ts apps/institution/test/catalog.test.ts apps/institution/test/setup.test.ts apps/institution/test/signin-limiter.test.ts apps/institution/test/purge-demo.test.ts apps/institution/test/institute-api.test.ts apps/institution/test/verify.test.ts apps/institution/test/health.test.ts scripts/probe-edge.test.mjs scripts/check-us-english.test.mjs scripts/check-live-stamp.test.mjs",
     "typecheck": "tsc -p apps/bridge/tsconfig.json --noEmit && tsc -p apps/institution/tsconfig.json --noEmit",
     "check:compose": "node scripts/check-compose-env.mjs",
     "check:openmaic-csp": "node scripts/check-openmaic-csp.mjs",
     "check:us-english": "node scripts/check-us-english.mjs",
+    "check:live-stamp": "node scripts/check-live-stamp.mjs",
     "probe:edge": "node scripts/probe-edge.mjs",
     "up": "bash scripts/up.sh",
     "deploy:coolify": "node scripts/coolify-deploy.mjs",

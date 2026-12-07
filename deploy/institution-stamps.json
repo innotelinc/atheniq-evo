@@ -1,0 +1,17 @@
+{
+  "registry.innotel.tech/atheniq-institution:evo-20261207": {
+    "digest": "sha256:7a163baf8afcdde97495676cb3e43e309f4585e3dfaf73d64578887cff2d364d",
+    "gate": "verify",
+    "builtAt": "2026-12-07T03:35:00.321Z",
+    "tests": 165,
+    "sources": "sha256:e72d40feff7d4fbbd081602ff8ac772ecb9cf94d91cfbf3fcc44255280903d1d",
+    "pins": {
+      "openedx-platform": "95c06cc1febe1038e501ff39c562630f5fb43a53",
+      "OpenMAIC": "2dc092235e3e70d7f52caa785d68e14417cade3f",
+      "signara": "84dc670326fce02a2863e005388ff9fc872177db",
+      "atheniq-console": "edf5d2072d6ab62bfdb1fad2987d8fabcbc176f9"
+    },
+    "recordedAt": "2026-12-07",
+    "recordedFrom": "https://atheniq.institute/health"
+  }
+}

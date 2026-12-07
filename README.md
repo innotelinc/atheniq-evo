@@ -85,6 +85,15 @@ this estate's `OPENMAIC_FRAME_ANCESTORS`. A mismatched classroom serves a blank
 iframe in the registrar and nothing else complains, so the start command is the
 place to refuse it. `bash scripts/up.sh --no-deps` re-runs just the check.
 
+The same idea applies to the deploy itself. `docker-compose.runtime.yml` pins a
+tag, and `npm run check:live-stamp` reads that tag back out, looks it up in
+`deploy/institution-stamps.json`, and asks the host's `/health` whether the build
+stamp it serves is that one — sources digest, test count and all four pins. A
+redeploy that quietly kept the old container, or a rollback nobody undid, answers
+`ok` like any other container; this is what names it. Bumping the pin means adding
+the new tag's record in the same change, and the check says so when it is missing
+rather than passing.
+
 Then open `http://atheniq.localhost:8080` for the public site and
 `http://registrar.localhost:8080` for the registrar. Both are the one
 `institution` service, routed by hostname.
@@ -209,6 +218,10 @@ Run: `npm run check`.
   retry, automatic retry with backoff and stale alerting, credential
   idempotency, gateway model list, and the token rules
   (expiry, audience, issuer, tampering, algorithm, weak signature).
+- **`npm run check:live-stamp` passes against the live host**: `atheniq.institute`
+  answers `evo-20261207` — 165/165 tests, 4 pins, the sources digest recorded in
+  `deploy/institution-stamps.json` — so the container in production is the image
+  the Compose file pins.
 - **64 institution tests pass**: curriculum integrity, application validation,
   application windows (before, after, and the inclusive final day) and the
   registration deadline, session revocation on password change and reset,
