@@ -51,7 +51,7 @@ export function pinnedImage(text) {
   return null;
 }
 
-/** The short tag a reader recognises, for messages. */
+/** The short tag a reader recognizes, for messages. */
 export function shortTag(image) {
   const tag = String(image ?? '').split(':').pop() ?? '';
   return tag || String(image ?? '');
