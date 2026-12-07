@@ -154,6 +154,36 @@ test("the sync matches by course code and reports drift in both directions", () 
   assert.equal(catalog.isLive("AI102"), false);
 });
 
+test("a recorded decision explains drift in both directions and survives a patch", () => {
+  const { catalog } = build();
+  catalog.recordSync(
+    {
+      at: new Date().toISOString(),
+      keys: ["course-v1:AthenIQ+AI101+2027A", "course-v1:InnotelLabs+ACCT201+2027_T1"],
+      codes: ["AI101", "ACCT201"],
+      external: [{ code: "ACCT201", title: "Financial Accounting", key: "course-v1:InnotelLabs+ACCT201+2027_T1" }],
+    },
+    null,
+  );
+  const before = catalog.syncState();
+  assert.ok(before.unexplained.includes("AI102"));
+  assert.equal(before.unexpected.length, 1);
+  assert.equal(before.decision, null);
+
+  // Explain the LMS-only courses first, then the catalog ones awaiting Studio.
+  const first = catalog.decide({ external: ["acct201"], by: "registrar@atheniq.institute" });
+  assert.deepEqual(first.external, ["ACCT201"]);
+  assert.equal(catalog.syncState().unexpected.length, 0);
+
+  catalog.decide({ pending: before.missing });
+  const after = catalog.syncState();
+  assert.deepEqual(after.unexplained, []);
+  assert.deepEqual(after.pending, before.missing);
+  // The second call patched `pending` and left the earlier `external` answer alone.
+  assert.deepEqual(after.excluded, ["ACCT201"]);
+  assert.equal(after.decision?.by, "registrar@atheniq.institute");
+});
+
 test("a failed sync keeps the last good picture and records the reason", () => {
   const { catalog } = build();
   catalog.recordSync(

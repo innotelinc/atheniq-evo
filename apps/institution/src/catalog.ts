@@ -104,6 +104,24 @@ export interface CatalogSync {
   external?: { code: string; title: string; key: string }[];
 }
 
+/**
+ * The registrar's standing answer to LMS drift.
+ *
+ * The two catalogs answer different questions: this one is what the Institute
+ * publishes and registers against, the LMS is what it currently teaches. When
+ * they differ, someone has to say which difference is intended, and that answer
+ * has to survive a restart — otherwise the same courses are re-raised every day
+ * until staff stop reading the warning.
+ */
+export interface SyncDecision {
+  at: string;
+  by: string;
+  /** Catalog codes deliberately not built at the LMS yet (planned in Studio). */
+  pending: string[];
+  /** LMS course codes deliberately kept outside this catalog. */
+  external: string[];
+}
+
 export interface SyncState {
   at: string | null;
   error: string | null;
@@ -113,6 +131,16 @@ export interface SyncState {
   missing: string[];
   /** Courses the LMS serves that this catalog does not hold. */
   external: { code: string; title: string; key: string }[];
+  /** Missing codes a registrar has marked as awaiting Studio. */
+  pending: string[];
+  /** Missing codes no one has explained yet. */
+  unexplained: string[];
+  /** External LMS codes a registrar has marked as outside this catalog. */
+  excluded: string[];
+  /** External LMS codes no one has explained yet. */
+  unexpected: { code: string; title: string; key: string }[];
+  /** The last recorded decision, or null if drift has never been reviewed. */
+  decision: { at: string; by: string } | null;
 }
 
 interface CatalogData {
@@ -120,6 +148,7 @@ interface CatalogData {
   courses: CatalogCourse[];
   sync: CatalogSync | null;
   syncError?: string;
+  decision?: SyncDecision | null;
 }
 
 export class CatalogError extends Error {}
@@ -465,17 +494,51 @@ export class Catalog {
     this.persist();
   }
 
+  /**
+   * Record the registrar's answer to LMS drift. Each list is a patch: a call that
+   * only names `pending` keeps the `external` decision already on file, so the
+   * console can offer one button per question without erasing the other answer.
+   */
+  decide(
+    input: { pending?: string[]; external?: string[]; by?: string },
+    now: Date = new Date(),
+  ): SyncDecision {
+    const codes = (values: string[] | undefined) =>
+      [...new Set((values ?? []).map((value) => value.trim().toUpperCase()).filter(Boolean))].sort();
+    const previous = this.data.decision;
+    const decision: SyncDecision = {
+      at: now.toISOString(),
+      // A patch that names no reviewer keeps the one already on file.
+      by: clean(input.by) || previous?.by || "registrar",
+      pending: input.pending === undefined ? previous?.pending ?? [] : codes(input.pending),
+      external: input.external === undefined ? previous?.external ?? [] : codes(input.external),
+    };
+    this.data.decision = decision;
+    this.persist();
+    return decision;
+  }
+
   syncState(): SyncState {
     const sync = this.data.sync;
     const codes = this.all().map((course) => course.code);
     const liveSet = new Set(sync?.codes ?? []);
     const knownSet = new Set(codes);
+    const decision = this.data.decision ?? null;
+    const pendingSet = new Set(decision?.pending ?? []);
+    const excludedSet = new Set(decision?.external ?? []);
+    const missing = codes.filter((code) => !liveSet.has(code));
+    const external = (sync?.external ?? []).filter((course) => !knownSet.has(course.code));
     return {
       at: sync?.at ?? null,
       error: this.data.syncError ?? null,
       live: codes.filter((code) => liveSet.has(code)),
-      missing: codes.filter((code) => !liveSet.has(code)),
-      external: (sync?.external ?? []).filter((course) => !knownSet.has(course.code)),
+      missing,
+      external,
+      pending: missing.filter((code) => pendingSet.has(code)),
+      unexplained: missing.filter((code) => !pendingSet.has(code)),
+      excluded: external.map((course) => course.code).filter((code) => excludedSet.has(code)),
+      unexpected: external.filter((course) => !excludedSet.has(course.code)),
+      decision: decision ? { at: decision.at, by: decision.by } : null,
     };
   }
 

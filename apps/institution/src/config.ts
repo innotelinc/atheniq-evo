@@ -41,6 +41,11 @@ export interface InstitutionConfig {
   classroomCookieDomain: string;
   seedDemo: boolean;
   cookieSecure: boolean;
+  /**
+   * The service token for `/api/admin/*`, used by atheniq-mcp. Empty disables
+   * the machine API entirely; it is never issued to a browser.
+   */
+  adminToken: string;
   trustProxy: boolean;
   nodeEnv: string;
   warnings: string[];
@@ -168,6 +173,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): InstitutionCon
     stalwartQuotaBytes = integer(env, "STALWART_QUOTA_BYTES", 0, true);
   }
 
+  const adminToken = read(env, "ATHENIQ_ADMIN_TOKEN");
+  if (adminToken && adminToken.length < 24) {
+    throw new ConfigError("ATHENIQ_ADMIN_TOKEN must be at least 24 characters when set");
+  }
+
   const cookieSecure = bool(env, "COOKIE_SECURE", publicOrigin.startsWith("https://"));
   if (production && !cookieSecure) {
     throw new ConfigError("COOKIE_SECURE cannot be false in production: session cookies must be Secure");
@@ -202,6 +212,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): InstitutionCon
     openmaicPublicUrl: optionalOrigin(env, "OPENMAIC_PUBLIC_URL"),
     classroomCookieDomain: read(env, "ATHENIQ_CLASSROOM_COOKIE_DOMAIN", read(env, "CLASSROOM_COOKIE_DOMAIN")),
 
+    adminToken,
     seedDemo,
     cookieSecure,
     trustProxy: bool(env, "TRUST_PROXY", false),
@@ -229,5 +240,6 @@ export function describeConfig(config: InstitutionConfig): Record<string, string
     classroom: config.openmaicPublicUrl || "not configured",
     seedDemo: config.seedDemo,
     cookieSecure: config.cookieSecure,
+    adminApi: Boolean(config.adminToken),
   };
 }

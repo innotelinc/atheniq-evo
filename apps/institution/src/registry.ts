@@ -316,6 +316,33 @@ export class Registry {
     return this.store.read().enrollments.filter((item) => item.courseCode === courseCode).length;
   }
 
+  /** The registrar's whole ledger, newest first. */
+  enrollments(): Enrollment[] {
+    return [...this.store.read().enrollments].sort((a, b) => b.registeredAt.localeCompare(a.registeredAt));
+  }
+
+  /**
+   * Record that a registered seat was completed, with the registrar's grade.
+   * Idempotent: completing an already-completed enrollment keeps the record.
+   */
+  completeEnrollment(enrollmentId: string, grade: string, _now: Date = new Date()): Result<Enrollment> {
+    const enrollment = this.store.read().enrollments.find((item) => item.id === enrollmentId);
+    if (!enrollment) return { ok: false, error: "No such enrollment." };
+    const clean = grade.trim().slice(0, 16);
+    if (enrollment.status !== "completed") {
+      this.store.mutate((data) => {
+        const target = data.enrollments.find((item) => item.id === enrollmentId);
+        if (!target) return;
+        target.status = "completed";
+        if (clean) target.grade = clean;
+      });
+    }
+    return {
+      ok: true,
+      value: { ...enrollment, status: "completed", grade: clean || enrollment.grade },
+    };
+  }
+
   creditsEarned(studentId: string): number {
     return this.enrollmentsFor(studentId)
       .filter((item) => item.status === "completed")

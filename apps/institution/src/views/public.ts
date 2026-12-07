@@ -112,14 +112,14 @@ export function home(ctx: UiContext): string {
   <section class="hero">
     <div class="shell hero__inner">
       <div>
-        <p class="eyebrow">AthenIQ Institute · An institute for the age of machine intelligence</p>
-        <h1>Learn deeply. Build what comes next.</h1>
-        <p class="hero__lede">Small cohorts, studio teaching and an AI classroom that knows the material and the learner. Degrees and credentials that anyone can verify.</p>
+        <p class="eyebrow">${esc(ctx.site?.heroEyebrow ?? "AthenIQ Institute · An institute for the age of machine intelligence")}</p>
+        <h1>${esc(ctx.site?.heroTitle ?? "Learn deeply. Build what comes next.")}</h1>
+        <p class="hero__lede">${esc(ctx.site?.heroLede ?? "Small cohorts, studio teaching and an AI classroom that knows the material and the learner. Degrees and credentials that anyone can verify.")}</p>
         <div class="actions">
           <a class="button" href="/admissions/apply">Begin an application</a>
           <a class="button button--ghost" href="/academics">Explore programs</a>
         </div>
-        <p class="hero__note">${esc(cycle.name)} intake · priority deadline ${esc(formatDate(cycle.applicationsPriority))} · no application fee</p>
+        <p class="hero__note">${esc(ctx.site?.heroNote || `${cycle.name} intake · priority deadline ${formatDate(cycle.applicationsPriority)} · no application fee`)}</p>
       </div>
       <aside class="hero__panel">
         <p class="eyebrow">At a glance</p>

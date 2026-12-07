@@ -22,6 +22,7 @@ import { Store, StoreError } from "./store.ts";
 import { CredentialRegister, CredentialRegisterError } from "./credentials.ts";
 import { Registry } from "./registry.ts";
 import { createMailer } from "./mail.ts";
+import { Site } from "./site.ts";
 import { createInstitutionServer } from "./server.ts";
 import { readBuildStamp } from "./build-info.ts";
 
@@ -110,7 +111,14 @@ async function main(): Promise<void> {
     console.log(`atheniq-institution: mail preflight ok (${config.mailDomain} at ${config.stalwartUrl})`);
   }
 
-  const server = createInstitutionServer({ config, registry, credentials, mailer });
+  let site: Site;
+  try {
+    site = Site.open(config.dataDir);
+  } catch (error) {
+    fail(error instanceof Error ? error.message : String(error));
+  }
+
+  const server = createInstitutionServer({ config, registry, credentials, mailer, site });
   const host = process.env.HOST ?? "0.0.0.0";
 
   server.listen(config.port, host, () => {

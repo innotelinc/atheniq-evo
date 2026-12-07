@@ -72,9 +72,16 @@ function syncBanner(sync: SyncState, ctx: UiContext): string {
     return notice("error", `The last LMS sync failed: ${sync.error}${sync.at ? ` Last successful check was ${dateLabel(sync.at)}.` : ""}`);
   }
   if (!sync.at) return notice("info", "The LMS catalog has not been checked yet. Press “Sync with the LMS”.");
+  const unexplained = sync.unexplained.length + sync.unexpected.length;
+  const reviewed = sync.decision
+    ? ` Drift was last reviewed ${dateLabel(sync.decision.at)} by ${esc(sync.decision.by)}.`
+    : "";
   return notice(
-    "success",
-    `Last checked ${dateLabel(sync.at)}: ${sync.live.length} of ${sync.live.length + sync.missing.length} catalog courses are served by ${ctx.lmsUrl || "the LMS"}.`,
+    unexplained > 0 ? "info" : "success",
+    `Last checked ${dateLabel(sync.at)}: ${sync.live.length} of ${sync.live.length + sync.missing.length} catalog courses are served by ${ctx.lmsUrl || "the LMS"}.` +
+      ` ${sync.pending.length} are recorded as awaiting Studio and ${sync.excluded.length} LMS courses as outside this catalog.` +
+      (unexplained > 0 ? ` ${unexplained} difference(s) have no recorded decision yet.` : "") +
+      reviewed,
   );
 }
 
@@ -100,6 +107,7 @@ export function index(
       { label: "Published", value: String(published.length) },
       { label: "Served by the LMS", value: checked ? `${sync.live.length}` : "—" },
       { label: "Not on the LMS", value: checked ? `${sync.missing.length}` : "—" },
+      { label: "Awaiting Studio", value: checked ? `${sync.pending.length}` : "—" },
     ],
   })}
 
@@ -121,8 +129,18 @@ export function index(
         ${metric(String(courses.length), "courses in the catalog")}
         ${metric(String(published.length), "published to the site")}
         ${metric(checked ? String(sync.live.length) : "—", "live on atheniq.courses")}
-        ${metric(checked ? String(sync.missing.length) : "—", "awaiting LMS import")}
+        ${metric(checked ? String(sync.pending.length) : "—", "recorded as awaiting Studio")}
+        ${metric(checked ? String(sync.unexpected.length) : "—", "LMS courses outside the catalog")}
       </div>
+
+      ${
+        checked && sync.unexplained.length > 0
+          ? `<form method="post" action="/courses/decisions" class="inline-form mt-8">
+              ${sync.unexplained.map((code) => `<input type="hidden" name="pending" value="${esc(code)}">`).join("")}
+              <button class="button button--ghost" type="submit">Record ${sync.unexplained.length} catalog course(s) as awaiting Studio</button>
+            </form>`
+          : ""
+      }
 
       ${
         courses.length > 0
@@ -150,15 +168,17 @@ export function index(
       }
 
       ${
-        sync.external.length > 0
+        sync.unexpected.length > 0 || sync.excluded.length > 0
           ? `<div class="section-head mt-12">
               <div><p class="eyebrow">Drift</p><h2>Served by the LMS, absent here.</h2></div>
-              <div class="section-head__aside"><p>These courses exist at ${esc(ctx.lmsUrl || "the LMS")} and are not in the Institute's catalog. Import one to bring it under management.</p></div>
+              <div class="section-head__aside"><p>These courses exist at ${esc(ctx.lmsUrl || "the LMS")} and are not in the Institute's catalog. Import one to bring it under management, or record the set as outside the catalog — a recorded decision is kept and stops being re-raised.</p></div>
             </div>
-            <div class="table-wrap"><table class="table">
+            ${
+              sync.unexpected.length > 0
+                ? `<div class="table-wrap"><table class="table">
               <thead><tr><th>Course at the LMS</th><th>Runtime key</th><th></th></tr></thead>
               <tbody>
-                ${sync.external
+                ${sync.unexpected
                   .map(
                     (course) => `<tr>
                       <td><span class="strong">${esc(course.title)}</span><span class="table__sub"><span class="mono">${esc(course.code)}</span></span></td>
@@ -173,7 +193,14 @@ export function index(
                   )
                   .join("")}
               </tbody>
-            </table></div>`
+            </table></div>
+            <form method="post" action="/courses/decisions" class="inline-form mt-8">
+              ${sync.unexpected.map((course) => `<input type="hidden" name="external" value="${esc(course.code)}">`).join("")}
+              <button class="button button--ghost" type="submit">Record ${sync.unexpected.length} LMS course(s) as outside this catalog</button>
+            </form>`
+                : ""
+            }
+            ${sync.excluded.length > 0 ? `<p class="muted">${sync.excluded.length} further LMS course(s) are recorded as outside the Institute's catalog and are not listed above.</p>` : ""}`
           : ""
       }
     </div>

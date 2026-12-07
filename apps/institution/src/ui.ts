@@ -55,6 +55,8 @@ export interface UiContext {
   mailDomain: string;
   /** The LMS the catalog syncs against, e.g. https://atheniq.courses. */
   lmsUrl: string;
+  /** Resolved public-site overrides from the staff-editable site store. */
+  site?: import("./site.ts").ResolvedSite;
   demo: boolean;
 }
 
@@ -226,7 +228,7 @@ function publicFooter(ctx: UiContext): string {
       <div>
         <h2 class="footer__head">Contact</h2>
         <ul>
-          <li><a href="mailto:admissions@${esc(ctx.mailDomain)}">admissions@${esc(ctx.mailDomain)}</a></li>
+          <li><a href="mailto:${esc(ctx.site?.contactEmail || `admissions@${ctx.mailDomain}`)}">${esc(ctx.site?.contactEmail || `admissions@${ctx.mailDomain}`)}</a></li>
           <li><a href="mailto:registrar@${esc(ctx.mailDomain)}">registrar@${esc(ctx.mailDomain)}</a></li>
           <li><a href="${esc(ctx.registrarOrigin)}">Registrar sign-in</a></li>
           <li><a href="/portal">Student portal</a></li>
@@ -265,6 +267,10 @@ export function layout(input: LayoutInput): string {
   const ribbon = ctx.demo
     ? `<div class="demo-ribbon"><div class="shell">Preview environment — application, student and mailbox records are demonstrations.</div></div>`
     : "";
+  const announcement =
+    surface === "public" && ctx.site?.announcement
+      ? `<div class="announcement-ribbon" role="status"><div class="shell"><p>${esc(ctx.site.announcement)}${ctx.site.announcementHref ? ` <a href="${esc(ctx.site.announcementHref)}">Read more</a>` : ""}</p></div></div>`
+      : "";
 
   return `<!doctype html>
 <html lang="en">
@@ -281,6 +287,7 @@ export function layout(input: LayoutInput): string {
 <body class="surface-${surface}">
   <a class="skip" href="#main">Skip to content</a>
   ${ribbon}
+  ${announcement}
   ${header}
   <main id="main">
     ${input.body}

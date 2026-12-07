@@ -40,6 +40,8 @@ import type { InstitutionConfig } from "./config.ts";
 import { readBuildStamp } from "./build-info.ts";
 import { fetchTranscript } from "./bridge.ts";
 import { createMailer, type Mailer } from "./mail.ts";
+import { adminCall } from "./admin.ts";
+import type { Site } from "./site.ts";
 import type { Registry } from "./registry.ts";
 import { CredentialRegister } from "./credentials.ts";
 import type { Student } from "./store.ts";
@@ -125,6 +127,8 @@ export interface ServerDeps {
   mailer?: Mailer | null;
   /** Override for tests; the real service uses the global fetch. */
   fetcher?: typeof fetch;
+  /** The staff-editable public-site store; absent means the shipped copy. */
+  site?: Site | null;
 }
 
 const routes: Route[] = [];
@@ -160,6 +164,9 @@ function redirect(location: string, cookies: string[] = []): Reply {
   return { status: 303, body: "", headers: { location }, cookies };
 }
 
+/** The public-site overrides, set once the server is constructed. */
+let siteSource: Site | null = null;
+
 function contextFor(config: InstitutionConfig): UiContext {
   return {
     publicOrigin: config.publicOrigin,
@@ -167,6 +174,7 @@ function contextFor(config: InstitutionConfig): UiContext {
     consoleUrl: config.consoleUrl,
     mailDomain: config.mailDomain,
     lmsUrl: config.lmsBaseUrl,
+    ...(siteSource ? { site: siteSource.resolved() } : {}),
     demo: config.seedDemo,
   };
 }
@@ -203,6 +211,24 @@ function sessionFor(
   const token = cookies[name];
   if (!token) return null;
   return verifySession(token, config.sessionSecret, role, now);
+}
+
+async function readJson(request: IncomingMessage): Promise<unknown> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of request) {
+    const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as Uint8Array);
+    size += buffer.byteLength;
+    if (size > MAX_BODY_BYTES) throw new Error("body too large");
+    chunks.push(buffer);
+  }
+  const text = Buffer.concat(chunks).toString("utf8").trim();
+  if (!text) return {};
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    throw new Error("The request body is not valid JSON.");
+  }
 }
 
 async function readForm(request: IncomingMessage): Promise<URLSearchParams> {
@@ -786,6 +812,23 @@ route("registrar", "POST", "/courses/sync", async ({ config, registry, fetcher }
   );
 });
 
+route("registrar", "POST", "/courses/decisions", ({ config, registry, body }) => {
+  const catalog = registry.courses();
+  const pending = body.getAll("pending");
+  const external = body.getAll("external");
+  if (pending.length === 0 && external.length === 0) {
+    return redirect(`/courses?error=${encodeURIComponent("Nothing to record: that difference is already explained.")}`);
+  }
+  const decision = catalog.decide({
+    ...(pending.length > 0 ? { pending } : {}),
+    ...(external.length > 0 ? { external } : {}),
+    by: config.registrarEmail,
+  });
+  return redirect(
+    `/courses?notice=${encodeURIComponent(`Recorded the decision: ${decision.pending.length} catalog course(s) await Studio, ${decision.external.length} LMS course(s) are outside the catalog.`)}`,
+  );
+});
+
 route("registrar", "GET", "/courses/new", ({ config, registry }) => {
   const catalog = registry.courses();
   return html(
@@ -1135,6 +1178,7 @@ function assetReply(path: string, method: string): Reply | null {
 export function createInstitutionServer(deps: ServerDeps) {
   const { config, registry } = deps;
   const credentials = deps.credentials ?? CredentialRegister.inMemory();
+  siteSource = deps.site ?? null;
   const fetcher = deps.fetcher ?? fetch;
   const mailer = deps.mailer === undefined ? createMailer(config) : deps.mailer;
   const registrarHostname = hostnameOf(new URL(config.registrarOrigin).host);
@@ -1201,6 +1245,40 @@ export function createInstitutionServer(deps: ServerDeps) {
         { status: 200, body, headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "public, max-age=300" } },
         method,
       );
+    }
+
+    // Machine API: one bearer token, never a cookie, and never a browser.
+    // Disabled entirely when ATHENIQ_ADMIN_TOKEN is unset.
+    if (path === "/api/admin" || path.startsWith("/api/admin/")) {
+      if (!config.adminToken) return send(response, json(404, { ok: false, error: "Not found." }), method);
+      const header = request.headers.authorization ?? "";
+      const token = header.toLowerCase().startsWith("bearer ") ? header.slice(7).trim() : "";
+      if (!token || !safeEqual(token, config.adminToken)) {
+        return send(response, json(401, { ok: false, error: "A service token is required." }), method);
+      }
+      if (method !== "GET" && method !== "POST") {
+        return send(response, json(405, { ok: false, error: "GET or POST only." }), method);
+      }
+      let body: unknown = null;
+      if (method === "POST") {
+        try {
+          body = await readJson(request);
+        } catch (error) {
+          return send(
+            response,
+            json(400, { ok: false, error: error instanceof Error ? error.message : "The body is not JSON." }),
+            method,
+          );
+        }
+      }
+      const answer = await adminCall(method, path, url.searchParams, body, {
+        config,
+        registry,
+        site: siteSource,
+        fetcher,
+      });
+      log(`[institution] admin ${method} ${path} ${answer.status} ${Date.now() - started}ms ${requestId}`);
+      return send(response, json(answer.status, answer.body), method);
     }
 
     const ui = contextFor(config);
