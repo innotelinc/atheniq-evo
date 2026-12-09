@@ -23,6 +23,7 @@ import { programBySlug } from "./content.ts";
 import { instituteRecord } from "./institute-api.ts";
 import { fetchLmsCatalog } from "./sync.ts";
 import {
+  backfillClassrooms,
   canGenerate,
   generateInBackground,
   signInToClassroom,
@@ -180,6 +181,7 @@ function contextFor(config: InstitutionConfig): UiContext {
     consoleUrl: config.consoleUrl,
     mailDomain: config.mailDomain,
     lmsUrl: config.lmsBaseUrl,
+    classroomGeneration: canGenerate(config),
     ...(siteSource ? { site: siteSource.resolved() } : {}),
     demo: config.seedDemo,
   };
@@ -833,6 +835,25 @@ route("registrar", "POST", "/courses/decisions", ({ config, registry, body }) =>
   return redirect(
     `/courses?notice=${encodeURIComponent(`Recorded the decision: ${decision.pending.length} catalog course(s) await Studio, ${decision.external.length} LMS course(s) are outside the catalog.`)}`,
   );
+});
+
+route("registrar", "POST", "/courses/classrooms", async ({ config, registry, fetcher }) => {
+  const catalog = registry.courses();
+  if (!canGenerate(config)) {
+    return redirect(
+      `/courses?error=${encodeURIComponent("No classroom generator is configured (ATHENIQ_BRIDGE_URL or OPENMAIC_GENERATE_URL).")}`,
+    );
+  }
+  // One at a time, in code order: the same idempotent walk the machine API runs.
+  const result = await backfillClassrooms(config, catalog, {}, fetcher);
+  const failed = result.results.filter((entry) => !entry.started && !/already has a classroom/.test(entry.note));
+  const summary = `${result.started} classroom(s) started, ${result.skipped} left as they were.`;
+  if (failed.length > 0) {
+    return redirect(
+      `/courses?error=${encodeURIComponent(`${summary} ${failed[0]?.code ?? "A course"}: ${failed[0]?.note ?? ""}`.trim())}`,
+    );
+  }
+  return redirect(`/courses?notice=${encodeURIComponent(summary)}`);
 });
 
 route("registrar", "GET", "/courses/new", ({ config, registry }) => {

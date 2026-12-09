@@ -258,9 +258,11 @@ curl -sS -X POST https://registrar.atheniq.institute/api/admin/classrooms/backfi
   -d '{}'
 ```
 
-It walks the catalog in code order and starts a room for every course whose
-stored requirement digest does not match, one at a time; a second call is a
-no-op. `{"codes":["AI101"]}` narrows it and `{"limit":5}` bounds one run.
+The console's courses page offers the same walk as a button — “Generate N
+classrooms” — while any course is without a room, so the repair does not need a
+token to hand. It walks the catalog in code order and starts a room for every
+course whose stored requirement digest does not match, one at a time; a second
+call is a no-op. `{"codes":["AI101"]}` narrows it and `{"limit":5}` bounds one run.
 OpenMAIC refuses more than five concurrent generations (`ACTIVE_RUN_LIMIT`), so
 run the backfill again after a wave finishes; a refusal records nothing and the
 next call retries it.

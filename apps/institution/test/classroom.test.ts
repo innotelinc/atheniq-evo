@@ -8,8 +8,13 @@
  */
 
 import assert from "node:assert/strict";
+import { request as httpRequest } from "node:http";
+import type { AddressInfo } from "node:net";
 import test from "node:test";
 import { Catalog } from "../src/catalog.ts";
+import { Registry } from "../src/registry.ts";
+import { createInstitutionServer } from "../src/server.ts";
+import { Store } from "../src/store.ts";
 import {
   backfillClassrooms,
   canGenerate,
@@ -150,6 +155,96 @@ test("a backfill can be limited to named courses", async () => {
   assert.deepEqual(result.results.map((entry) => entry.code), ["AI101"]);
   assert.equal(result.started, 1);
   assert.equal(catalog.byCode("AI102")?.classroom, undefined);
+});
+
+/** A request on the registrar surface, where the console's own forms post. */
+function call(
+  port: number,
+  method: "GET" | "POST",
+  path: string,
+  options: { cookie?: string; body?: string } = {},
+): Promise<{ status: number; headers: Record<string, string | string[] | undefined>; body: string }> {
+  return new Promise((resolve, reject) => {
+    const payload = options.body ?? "";
+    const headers: Record<string, string> = { host: "registrar.localhost" };
+    if (options.cookie) headers.cookie = options.cookie;
+    if (method === "POST") {
+      headers["content-type"] = "application/x-www-form-urlencoded";
+      headers["content-length"] = String(Buffer.byteLength(payload));
+    }
+    const request = httpRequest({ hostname: "127.0.0.1", port, method, path, headers }, (response) => {
+      let body = "";
+      response.setEncoding("utf8");
+      response.on("data", (chunk: string) => {
+        body += chunk;
+      });
+      response.on("end", () => resolve({ status: response.statusCode ?? 0, headers: response.headers, body }));
+    });
+    request.on("error", reject);
+    request.end(payload);
+  });
+}
+
+function registrarConfig() {
+  return loadConfig({
+    NODE_ENV: "test",
+    SESSION_SECRET: "s".repeat(48),
+    REGISTRAR_EMAIL: "registrar@atheniq.institute",
+    REGISTRAR_PASSWORD: "atheniq-registrar",
+    INSTITUTION_SEED_DEMO: "false",
+    INSTITUTION_ORIGIN: "http://localhost:8080",
+    REGISTRAR_ORIGIN: "http://registrar.localhost:8080",
+    OPENMAIC_PUBLIC_URL: "https://class.atheniq.courses",
+    OPENMAIC_GENERATE_URL: "http://openmaic.test:3000",
+  });
+}
+
+/**
+ * The console's own path to a backfill: the courses page offers it while any
+ * course is without a room, and pressing it gives every one of them a room.
+ */
+test("the courses page offers a backfill and pressing it fills the gaps", async () => {
+  const settings = registrarConfig();
+  const registry = new Registry(Store.inMemory(), settings);
+  const openmaic = fakeOpenmaic();
+  const server = createInstitutionServer({
+    config: settings,
+    registry,
+    mailer: null,
+    fetcher: openmaic.fetcher,
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address() as AddressInfo;
+
+  try {
+    const signed = await call(port, "POST", "/signin", {
+      body: new URLSearchParams({
+        email: "registrar@atheniq.institute",
+        password: "atheniq-registrar",
+      }).toString(),
+    });
+    assert.equal(signed.status, 303);
+    const setCookie = signed.headers["set-cookie"];
+    const cookie = String(Array.isArray(setCookie) ? setCookie[0] : setCookie).split(";")[0] ?? "";
+    assert.ok(cookie, "sign-in must set the staff cookie");
+
+    const before = await call(port, "GET", "/courses", { cookie });
+    assert.equal(before.status, 200);
+    const missing = registry.courses().all().filter((course) => !course.classroom?.classroomId).length;
+    assert.ok(missing > 0, "the fixture starts without classrooms");
+    assert.match(before.body, new RegExp(`Generate ${missing} classrooms?`));
+
+    const pressed = await call(port, "POST", "/courses/classrooms", { cookie });
+    assert.equal(pressed.status, 303);
+    assert.match(String(pressed.headers.location ?? ""), /notice=/);
+    assert.equal(openmaic.calls.length, missing, "each course without a room was started once");
+    assert.ok(registry.courses().all().every((course) => course.classroom?.classroomId));
+
+    const after = await call(port, "GET", "/courses", { cookie });
+    assert.doesNotMatch(after.body, /Generate \d+ classrooms?/);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
 });
 
 test("with no generator configured nothing is started", async () => {

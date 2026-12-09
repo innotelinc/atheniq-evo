@@ -55,6 +55,8 @@ export interface UiContext {
   mailDomain: string;
   /** The LMS the catalog syncs against, e.g. https://atheniq.courses. */
   lmsUrl: string;
+  /** Whether this deployment can start an AI classroom for a course. */
+  classroomGeneration?: boolean;
   /** Resolved public-site overrides from the staff-editable site store. */
   site?: import("./site.ts").ResolvedSite;
   demo: boolean;

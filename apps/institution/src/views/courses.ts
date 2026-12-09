@@ -96,6 +96,7 @@ export function index(
   const published = courses.filter((course) => course.status === "published");
   const live = new Set(sync.live);
   const checked = Boolean(sync.at);
+  const withoutClassroom = courses.filter((course) => !course.classroom?.classroomId).length;
 
   const body = `
   ${pageHead({
@@ -123,6 +124,13 @@ export function index(
         <form method="post" action="/courses/sync" class="inline-form">
           <button type="submit" class="button button--ghost">Sync with the LMS</button>
         </form>
+        ${
+          withoutClassroom > 0 && ctx.classroomGeneration
+            ? `<form method="post" action="/courses/classrooms" class="inline-form">
+                 <button type="submit" class="button button--ghost">Generate ${withoutClassroom} classroom${withoutClassroom === 1 ? "" : "s"}</button>
+               </form>`
+            : ""
+        }
       </div>
 
       <div class="metrics">
