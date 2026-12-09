@@ -93,8 +93,11 @@ export async function readRunStage(
     timeoutMs: options.timeoutMs ?? 10_000,
   });
   if (!result.ok) return null;
-  const data = (result.body?.data ?? result.body) as Record<string, unknown> | null;
-  return pickString(data, "stageId");
+  // The snapshot arrives as `{ success, run: { … } }`; older shapes wrapped it
+  // in `data`, so both envelopes are read before the body itself.
+  const payload = result.body;
+  const run = (payload?.run ?? payload?.data ?? payload) as Record<string, unknown> | null;
+  return pickString(run, "stageId");
 }
 
 function pickString(data: Record<string, unknown> | null, key: string): string | null {

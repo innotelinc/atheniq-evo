@@ -115,9 +115,10 @@ export async function startStack(options: StackOptions = {}): Promise<Stack> {
         },
       };
     }
-    // The run snapshot: the only place a stage appears once the outline is written.
+    // The run snapshot: the only place a stage appears once the outline is
+    // written, in the envelope OpenMAIC actually sends.
     if (call.path.startsWith("/api/generation-runs/")) {
-      return { status: 200, body: { success: true, data: { id: "job_abc", state: "running", stageId: "stage_late" } } };
+      return { status: 200, body: { success: true, run: { id: "job_abc", state: "running", stageId: "stage_late" } } };
     }
     return { status: 404, body: {} };
   });
