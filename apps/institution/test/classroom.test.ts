@@ -285,7 +285,7 @@ test("the classroom page follows the stage the bridge names later", async () => 
     const url = String(input);
     asked.push(url);
     return new Response(
-      JSON.stringify({ id: "cls_late", stageId: "stage_late", launchUrl: "https://class.atheniq.courses/classroom/stage_late" }),
+      JSON.stringify({ id: "cls_late", stageId: "stage_late" }),
       { status: 200, headers: { "content-type": "application/json" } },
     );
   }) as typeof fetch;

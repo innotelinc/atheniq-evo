@@ -230,9 +230,8 @@ describe("the stage a classroom lives at", () => {
         authorization: `Bearer ${late.serviceToken}`,
       });
       assert.equal(detail.status, 200);
-      const view = detail.body as { stageId: string | null; launchUrl: string };
+      const view = detail.body as { stageId: string | null };
       assert.equal(view.stageId, "stage_late");
-      assert.equal(view.launchUrl, `${late.config.openmaic.baseUrl}/classroom/stage_late`);
 
       const run = late.openmaic.calls.find((call) => call.path === "/api/generation-runs/job_abc");
       assert.ok(run, "the run was read for the stage");

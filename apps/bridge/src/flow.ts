@@ -178,9 +178,8 @@ export async function createClassroom(
 }
 
 export type ClassroomDetail = Omit<ClassroomRecord, "stageId"> & {
+  /** The stage OpenMAIC has named, or null while the run is still only a job. */
   stageId: string | null;
-  /** Where the browser should go; the library when no stage is named yet. */
-  launchUrl: string;
 };
 
 /**
@@ -212,7 +211,9 @@ export async function classroomDetails(deps: FlowDeps, id: string): Promise<Clas
     }
   }
 
-  return { ...record, stageId, launchUrl: classroomUrl(deps.config, stageId) };
+  // No launch URL here: the public classroom origin belongs to the browser's
+  // side of the seam, and the address this process knows is its internal one.
+  return { ...record, stageId };
 }
 
 /** The LMS's own words for a refusal, when it sent any. */
