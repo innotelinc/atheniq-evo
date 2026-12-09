@@ -5,7 +5,7 @@
 # deploy must run exactly the image that is live, not whatever the branch has
 # grown since:
 #
-#   registry.innotel.tech/atheniq-institution:evo-20261209b
+#   registry.innotel.tech/atheniq-institution:evo-20261209d
 #
 # Nginx Proxy Manager fronts host port 8098 (see docker-compose.coolify.yml and
 # deploy/coolify/README.md). The hostname still decides the surface, so
@@ -24,7 +24,7 @@ services:
       - institution-data:/data
 
   institution:
-    image: registry.innotel.tech/atheniq-institution:evo-20261209b
+    image: registry.innotel.tech/atheniq-institution:evo-20261209d
     restart: unless-stopped
     depends_on:
       data-init:
