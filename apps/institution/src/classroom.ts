@@ -12,8 +12,9 @@
  * classroom is not connected instead of rendering an empty frame.
  */
 
+import { createHash } from "node:crypto";
 import type { InstitutionConfig } from "./config.ts";
-import type { CatalogCourse } from "./catalog.ts";
+import type { Catalog, CatalogCourse } from "./catalog.ts";
 
 /** The class preview belongs to the registrar, not to a student. */
 export const PREVIEW_LEARNER = "stf_registrar";
@@ -52,9 +53,28 @@ export function stageFrom(url: string | null): string | null {
   return match?.[1] ? decodeURIComponent(match[1]) : null;
 }
 
-function requirementFor(course: CatalogCourse): string {
+/**
+ * What the generator is asked to build. The course record is the source: the
+ * title, the summary and the outcomes, which is what the registrar edits.
+ */
+export function classroomRequirement(course: CatalogCourse): string {
   const outcomes = course.outcomes.length > 0 ? ` Outcomes: ${course.outcomes.join("; ")}.` : "";
   return `${course.code} ${course.title}: ${course.summary}.${outcomes}`.slice(0, 3_900);
+}
+
+/** A stable fingerprint of that requirement, kept on the classroom reference. */
+export function requirementDigest(course: CatalogCourse): string {
+  return createHash("sha256").update(classroomRequirement(course)).digest("hex").slice(0, 16);
+}
+
+/**
+ * Whether this environment can start a classroom at all.
+ *
+ * The bridge is the estate's seam and is preferred; OpenMAIC's own generation
+ * endpoint is the fallback for a deployment that runs the classroom without one.
+ */
+export function canGenerate(config: InstitutionConfig): boolean {
+  return Boolean(config.openmaicGenerateUrl || (config.bridgeUrl && config.bridgeToken));
 }
 
 /**
@@ -84,7 +104,7 @@ export async function startClassroom(
         learnerId: PREVIEW_LEARNER,
         name: "Registrar preview",
         email: config.registrarEmail,
-        requirement: requirementFor(course),
+        requirement: classroomRequirement(course),
       }),
       signal: AbortSignal.timeout(35_000),
     });
@@ -118,6 +138,126 @@ export async function startClassroom(
       launchUrl: null,
     };
   }
+}
+
+/**
+ * Start generation at OpenMAIC itself, when the bridge is not configured.
+ *
+ * Same shape as the bridge's answer: a job id for the ledger, a stage id when
+ * OpenMAIC has already named one, and a note the page can show.
+ */
+async function startAtOpenmaic(
+  config: InstitutionConfig,
+  course: CatalogCourse,
+  fetcher: typeof fetch,
+): Promise<StartResult> {
+  try {
+    const response = await fetcher(`${config.openmaicGenerateUrl}/api/generate-classroom`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ requirement: classroomRequirement(course) }),
+      signal: AbortSignal.timeout(35_000),
+    });
+    const text = await response.text();
+    if (!response.ok) {
+      return {
+        ok: false,
+        note: `OpenMAIC refused the generation (HTTP ${response.status}): ${text.slice(0, 300)}`,
+        launchUrl: null,
+      };
+    }
+    const payload = JSON.parse(text) as Record<string, unknown>;
+    const data = (typeof payload.data === "object" && payload.data !== null
+      ? payload.data
+      : payload) as Record<string, unknown>;
+    const id = (key: string): string | null => {
+      const value = data[key];
+      if (typeof value === "string" && value) return value;
+      if (typeof value === "number") return String(value);
+      return null;
+    };
+    const jobId = id("id") ?? id("jobId") ?? id("runId") ?? "";
+    const stageId = id("stageId") ?? id("classroomId");
+    const base = (config.openmaicPublicUrl || "").replace(/\/+$/, "");
+    return {
+      ok: true,
+      note: "OpenMAIC accepted the generation job. The classroom fills in as it is written.",
+      classroom: {
+        classroomId: `openmaic:${jobId || course.code}`,
+        stageId,
+        jobId,
+        createdAt: new Date().toISOString(),
+      },
+      launchUrl: base && stageId ? `${base}/classroom/${encodeURIComponent(stageId)}` : null,
+    };
+  } catch (error) {
+    return {
+      ok: false,
+      note: `OpenMAIC is unreachable (${error instanceof Error ? error.message : String(error)}).`,
+      launchUrl: null,
+    };
+  }
+}
+
+export interface GenerationResult {
+  started: boolean;
+  note: string;
+}
+
+/**
+ * Make the classroom follow the course.
+ *
+ * This is what a create or an edit calls: the course record is the requirement,
+ * so the content is generated from what the registrar just saved. A course whose
+ * requirement has not changed keeps its room — saving a seat count must not
+ * leave a library of near-identical classrooms behind.
+ */
+export async function generateClassroomContent(
+  config: InstitutionConfig,
+  catalog: Catalog,
+  course: CatalogCourse,
+  fetcher: typeof fetch = fetch,
+): Promise<GenerationResult> {
+  if (!canGenerate(config)) {
+    return { started: false, note: "No classroom generator is configured (ATHENIQ_BRIDGE_URL or OPENMAIC_GENERATE_URL)." };
+  }
+  if (course.status === "archived") return { started: false, note: "An archived course keeps the classroom it has." };
+
+  const digest = requirementDigest(course);
+  if (course.classroom?.requirement === digest && course.classroom.classroomId) {
+    return { started: false, note: `${course.code} already has a classroom for this requirement.` };
+  }
+
+  const started = config.openmaicGenerateUrl
+    ? await startAtOpenmaic(config, course, fetcher)
+    : await startClassroom(config, course, fetcher);
+  if (!started.ok || !started.classroom) return { started: false, note: started.note };
+
+  catalog.setClassroom(course.code, { ...started.classroom, requirement: digest });
+  return { started: true, note: started.note };
+}
+
+/**
+ * The same thing, detached: a save returns the page instead of waiting on the
+ * generator. The classroom is recorded on the course when it starts, and the
+ * reason it did not is logged rather than swallowed.
+ */
+export function generateInBackground(
+  config: InstitutionConfig,
+  catalog: Catalog,
+  course: CatalogCourse,
+  fetcher: typeof fetch = fetch,
+): void {
+  void generateClassroomContent(config, catalog, course, fetcher)
+    .then((result) => {
+      if (process.env.NODE_ENV === "test") return;
+      console.log(`[institution] classroom ${course.code}: ${result.note}`);
+    })
+    .catch((error: unknown) => {
+      console.error(
+        `[institution] classroom ${course.code} failed: ${error instanceof Error ? error.message : String(error)}`,
+      );
+    });
 }
 
 /** A fresh 15-minute classroom token for this course's preview room. */

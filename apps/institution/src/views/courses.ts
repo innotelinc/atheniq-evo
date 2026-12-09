@@ -325,13 +325,13 @@ export function courseForm(ctx: UiContext, courses: CatalogCourse[], state: Cour
           <div><dt>Public site</dt><dd>The program page and the catalog show it while it is published.</dd></div>
           <div><dt>Student portal</dt><dd>Registration lists it, and a seat is held against it.</dd></div>
           <div><dt>LMS</dt><dd>The runtime key is the hand-off. Sync shows whether atheniq.courses serves it.</dd></div>
-          <div><dt>AI classroom</dt><dd>OpenMAIC gets the summary and outcomes as the generation requirement.</dd></div>
+          <div><dt>AI classroom</dt><dd>OpenMAIC gets the summary and outcomes as the generation requirement, and builds it when the course is saved.</dd></div>
         </dl>
         ${
           state.mode === "edit" && course
             ? `<div class="panel__divider"></div>
                <p class="eyebrow">AI classroom</p>
-               <p class="form-note">${course.classroom ? `Classroom ${esc(course.classroom.classroomId)} generated ${esc(dateLabel(course.classroom.createdAt))}.` : "No classroom has been generated for this course yet."}</p>
+               <p class="form-note">${course.classroom ? `Classroom ${esc(course.classroom.classroomId)} generated ${esc(dateLabel(course.classroom.createdAt))}${course.classroom.jobId ? `, job ${esc(course.classroom.jobId)}` : ""}. Saving a changed summary or outcome starts a new one.` : "No classroom yet. Saving this course starts the generation."}</p>
                <a class="button button--ghost" href="/courses/${esc(course.code)}/classroom">Open the classroom</a>
                <dl class="panel__facts mt-6">
                  <div><dt>atheniq.courses</dt><dd>${live === null ? "Not checked yet" : live ? "Served by the LMS" : "Not on the LMS"}</dd></div>

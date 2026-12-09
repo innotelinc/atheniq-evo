@@ -12,6 +12,7 @@
  */
 
 import { type CatalogCourse, type CourseInput } from "./catalog.ts";
+import { generateInBackground } from "./classroom.ts";
 import type { InstitutionConfig } from "./config.ts";
 import { fetchLmsCatalog } from "./sync.ts";
 import type { Registry } from "./registry.ts";
@@ -185,6 +186,8 @@ export async function adminCall(
       inputFrom({ ...(BLANK_COURSE as CatalogCourse) }, data, str(data.code, 20) ?? ""),
     );
     if (!result.ok) return json(422, { ok: false, error: result.error, fields: result.fields ?? {} });
+    // Same as the form: the machine API writes the record, and the content follows.
+    generateInBackground(deps.config, catalog, result.value, deps.fetcher);
     return json(201, { ok: true, course: courseView(result.value) });
   }
   if (method === "POST" && path === "/api/admin/courses/sync") {
@@ -232,6 +235,7 @@ export async function adminCall(
     if (method === "POST" && !action) {
       const result = catalog.update(existing.code, inputFrom(existing, data));
       if (!result.ok) return json(422, { ok: false, error: result.error, fields: result.fields ?? {} });
+      generateInBackground(deps.config, catalog, result.value, deps.fetcher);
       return json(200, { ok: true, course: courseView(result.value) });
     }
     if (method === "POST" && action === "/status") {

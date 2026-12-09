@@ -22,7 +22,13 @@ import { coerceDraft, generateDraft, suggestCode } from "./ai.ts";
 import { programBySlug } from "./content.ts";
 import { instituteRecord } from "./institute-api.ts";
 import { fetchLmsCatalog } from "./sync.ts";
-import { signInToClassroom, stageFrom, startClassroom } from "./classroom.ts";
+import {
+  canGenerate,
+  generateInBackground,
+  signInToClassroom,
+  stageFrom,
+  startClassroom,
+} from "./classroom.ts";
 import {
   AttemptLimiter,
   SESSION_COOKIE,
@@ -848,7 +854,7 @@ route("registrar", "GET", "/courses/new", ({ config, registry }) => {
     }),
   );
 });
-route("registrar", "POST", "/courses", ({ config, registry, body }) => {
+route("registrar", "POST", "/courses", ({ config, registry, body, fetcher }) => {
   const catalog = registry.courses();
   const ui = contextFor(config);
   const parsed = parseCourseBody(body, catalog);
@@ -877,8 +883,10 @@ route("registrar", "POST", "/courses", ({ config, registry, body }) => {
       }),
     );
   }
+  // The content follows the record: OpenMAIC starts writing the classroom now.
+  generateInBackground(config, catalog, result.value, fetcher);
   return redirect(
-    `/courses/${result.value.code}?notice=${encodeURIComponent(`${result.value.code} was added to the catalog as a ${result.value.status}.`)}`,
+    `/courses/${result.value.code}?notice=${encodeURIComponent(`${result.value.code} was added to the catalog as a ${result.value.status}.${contentNote(config)}`)}`,
   );
 });
 
@@ -921,7 +929,7 @@ route("registrar", "POST", "/courses/generate", async ({ config, registry, body,
     }),
   );
 });
-route("registrar", "POST", "/courses/generate/accept", ({ config, registry, body }) => {
+route("registrar", "POST", "/courses/generate/accept", ({ config, registry, body, fetcher }) => {
   const catalog = registry.courses();
   const ui = contextFor(config);
   const note = body.get("note") ?? "This draft was generated in the AI studio.";
@@ -982,12 +990,13 @@ route("registrar", "POST", "/courses/generate/accept", ({ config, registry, body
       ),
     );
   }
+  generateInBackground(config, catalog, result.value, fetcher);
   return redirect(
-    `/courses/${result.value.code}?notice=${encodeURIComponent(`Accepted the AI draft as ${result.value.code}. Review it, then publish when it is right.`)}`,
+    `/courses/${result.value.code}?notice=${encodeURIComponent(`Accepted the AI draft as ${result.value.code}. Review it, then publish when it is right.${contentNote(config)}`)}`,
   );
 });
 
-route("registrar", "POST", "/courses/import", ({ config, registry, body }) => {
+route("registrar", "POST", "/courses/import", ({ config, registry, body, fetcher }) => {
   const catalog = registry.courses();
   const ui = contextFor(config);
   const code = (body.get("code") ?? "").trim().toUpperCase();
@@ -1015,7 +1024,8 @@ route("registrar", "POST", "/courses/import", ({ config, registry, body }) => {
   if (!result.ok) {
     return html(422, coursesIndex(ui, catalog.all(), catalog.syncState(), { error: result.error }));
   }
-  return redirect(`/courses/${result.value.code}?notice=${encodeURIComponent(`Imported ${result.value.code} as a draft. It is a local record until you publish it.`)}`);
+  generateInBackground(config, catalog, result.value, fetcher);
+  return redirect(`/courses/${result.value.code}?notice=${encodeURIComponent(`Imported ${result.value.code} as a draft. It is a local record until you publish it.${contentNote(config)}`)}`);
 });
 
 route("registrar", "GET", "/courses/:code", ({ config, registry, params, url }) => {
@@ -1036,7 +1046,7 @@ route("registrar", "GET", "/courses/:code", ({ config, registry, params, url }) 
     }),
   );
 });
-route("registrar", "POST", "/courses/:code", ({ config, registry, params, body }) => {
+route("registrar", "POST", "/courses/:code", ({ config, registry, params, body, fetcher }) => {
   const catalog = registry.courses();
   const ui = contextFor(config);
   const code = (params.code ?? "").toUpperCase();
@@ -1069,7 +1079,10 @@ route("registrar", "POST", "/courses/:code", ({ config, registry, params, body }
       }),
     );
   }
-  return redirect(`/courses/${code}?notice=${encodeURIComponent(`${code} saved.`)}`);
+  // A changed summary or outcome regenerates the classroom; an unchanged one
+  // keeps the room it already has.
+  generateInBackground(config, catalog, result.value, fetcher);
+  return redirect(`/courses/${code}?notice=${encodeURIComponent(`${code} saved.${contentNote(config)}`)}`);
 });
 route("registrar", "POST", "/courses/:code/delete", ({ config, registry, params }) => {
   const catalog = registry.courses();
@@ -1087,6 +1100,11 @@ route("registrar", "POST", "/courses/:code/delete", ({ config, registry, params 
   if (!result.ok) return redirect(`/courses/${code}?error=${encodeURIComponent(result.error)}`);
   return redirect(`/courses?notice=${encodeURIComponent(`Removed ${code} from the catalog.`)}`);
 });
+
+/** The trailer a save adds to its notice when content follows the catalog. */
+function contentNote(config: InstitutionConfig): string {
+  return canGenerate(config) ? " OpenMAIC keeps the classroom in step with this course." : "";
+}
 
 /** The classroom cookie the OpenMAIC host method reads. */
 function classroomCookie(token: string, config: InstitutionConfig): string {

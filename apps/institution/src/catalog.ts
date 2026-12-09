@@ -50,6 +50,11 @@ export interface ClassroomRef {
   stageId: string | null;
   jobId: string;
   createdAt: string;
+  /**
+   * Digest of the requirement the classroom was generated from. A save whose
+   * requirement is unchanged reuses the room instead of writing another one.
+   */
+  requirement?: string;
 }
 
 export interface CatalogCourse extends Course {

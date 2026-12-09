@@ -37,6 +37,12 @@ export interface InstitutionConfig {
   lmsBaseUrl: string;
   /** The browser-reachable OpenMAIC origin, for the embedded classroom. */
   openmaicPublicUrl: string;
+  /**
+   * OpenMAIC's own generation endpoint, for starting a classroom without the
+   * bridge. Server-only: a browser never calls it, and it is reached over the
+   * internal network.
+   */
+  openmaicGenerateUrl: string;
   /** Parent domain that lets an iframe carry the classroom cookie. */
   classroomCookieDomain: string;
   seedDemo: boolean;
@@ -210,6 +216,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): InstitutionCon
     omnirouteKey: read(env, "OMNIROUTE_API_KEY"),
     lmsBaseUrl: optionalOrigin(env, "LMS_BASE_URL"),
     openmaicPublicUrl: optionalOrigin(env, "OPENMAIC_PUBLIC_URL"),
+    openmaicGenerateUrl: optionalOrigin(env, "OPENMAIC_GENERATE_URL"),
     classroomCookieDomain: read(env, "ATHENIQ_CLASSROOM_COOKIE_DOMAIN", read(env, "CLASSROOM_COOKIE_DOMAIN")),
 
     adminToken,
@@ -238,6 +245,7 @@ export function describeConfig(config: InstitutionConfig): Record<string, string
     gatewayKey: Boolean(config.omnirouteKey),
     lms: config.lmsBaseUrl || "not configured",
     classroom: config.openmaicPublicUrl || "not configured",
+    classroomGenerator: config.openmaicGenerateUrl || (config.bridgeUrl ? "bridge" : "not configured"),
     seedDemo: config.seedDemo,
     cookieSecure: config.cookieSecure,
     adminApi: Boolean(config.adminToken),
