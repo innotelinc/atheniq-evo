@@ -261,6 +261,22 @@ curl -sS -X POST https://registrar.atheniq.institute/api/admin/classrooms/backfi
 It walks the catalog in code order and starts a room for every course whose
 stored requirement digest does not match, one at a time; a second call is a
 no-op. `{"codes":["AI101"]}` narrows it and `{"limit":5}` bounds one run.
+OpenMAIC refuses more than five concurrent generations (`ACTIVE_RUN_LIMIT`), so
+run the backfill again after a wave finishes; a refusal records nothing and the
+next call retries it.
+
+### Completions reach the LMS
+
+The bridge writes a classroom completion to Open edX's completion API, against
+the course block (`block-v1:…+type@course+block@course`) unless
+`LMS_GRADE_USAGE_ID` names a graded block. It addresses the learner by LMS
+username, so a completion without one is recorded as skipped rather than
+written to a guess. The LMS bearer is minted from `LMS_CLIENT_ID` and
+`LMS_CLIENT_SECRET` (an OAuth2 client-credentials application whose user is
+staff) and cached until it nears expiry, so a long-running bridge does not go
+quiet when a static token lapses. Only the LMS step is required: an estate
+without the console or the credential service still records the completion as
+delivered instead of retrying it forever.
 
 ## Accounts and the `@MAIL_DOMAIN` address
 
