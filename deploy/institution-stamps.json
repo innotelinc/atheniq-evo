@@ -1,4 +1,19 @@
 {
+  "registry.innotel.tech/atheniq-institution:evo-20261209f": {
+    "digest": "sha256:eebbd7aed32b4ca3a8cc50711a16ac360d1243b589a0e35c94e5005160062b1d",
+    "gate": "verify",
+    "builtAt": "2026-12-09T22:56:36.363Z",
+    "tests": 196,
+    "sources": "sha256:85be4903a99254d533dc53e162f9c8c2fb683022d4560a0c07c918da34ec28fe",
+    "pins": {
+      "openedx-platform": "95c06cc1febe1038e501ff39c562630f5fb43a53",
+      "OpenMAIC": "16f92e9ca2e4d704a95e98cb754a042243af643c",
+      "signara": "84dc670326fce02a2863e005388ff9fc872177db",
+      "atheniq-console": "edf5d2072d6ab62bfdb1fad2987d8fabcbc176f9"
+    },
+    "recordedAt": "2026-12-09",
+    "recordedFrom": "https://registrar.atheniq.institute/health"
+  },
   "registry.innotel.tech/atheniq-institution:evo-20261209e": {
     "digest": "sha256:e50125eadc5fd8e21d77866eacbd46537907e03f6150c7aca3c782bc364e6cb3",
     "gate": "verify",
