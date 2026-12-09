@@ -1,0 +1,46 @@
+# The bridge, as it runs beside OpenMAIC on the LMS host (`atheniq`,
+# 192.168.1.59). The institution calls it server-side; no browser ever does.
+#
+#   /home/tutor/atheniq/services/bridge/docker-compose.yml  (on atheniq)
+#   docker compose up -d --build
+#
+# `bridge.env` holds the three secrets and nothing else:
+#
+#   BRIDGE_JWT_SECRET=<openssl rand -hex 32>
+#   BRIDGE_SERVICE_TOKEN=<openssl rand -hex 24>   # the institution's
+#                                                # ATHENIQ_BRIDGE_SERVICE_TOKEN
+#   BRIDGE_HOOK_SECRET=<openssl rand -hex 24>
+#
+# The port is bound to the host address, not 0.0.0.0, so only the LAN reaches
+# it, and every route but `/health` needs the service token. OpenMAIC stays on
+# loopback: the bridge is the one way in.
+
+services:
+  bridge:
+    build:
+      context: .
+      dockerfile: apps/bridge/Dockerfile
+    image: atheniq-bridge:evo-20261209
+    restart: unless-stopped
+    env_file: bridge.env
+    environment:
+      BRIDGE_ORIGIN: http://192.168.1.59:8787
+      # OpenMAIC on the Compose network it already belongs to. Loopback on the
+      # host would work too; the network name is stable across restarts.
+      OPENMAIC_BASE_URL: http://openmaic:3000
+      BRIDGE_DATA_DIR: /data
+      # Nothing here writes LMS completions yet, so the retry sweep stays off.
+      BRIDGE_RETRY_ENABLED: "false"
+    ports:
+      - "192.168.1.59:8787:8787"
+    volumes:
+      - bridge-data:/data
+    networks:
+      - openmaic_default
+
+networks:
+  openmaic_default:
+    external: true
+
+volumes:
+  bridge-data:
