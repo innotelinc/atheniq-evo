@@ -163,10 +163,26 @@ courses the LMS serves that the catalog does not hold, with an **Import** action
 that creates a local draft. A failed check records the reason and keeps the last
 good picture; it never blanks the page.
 
-The sync is read-only. Pushing a generated OLX package into the LMS belongs to
-the Next.js console's publish pipeline (it still builds and pushes the OLX
-bundle); this service reports the drift rather than pretending a course was
-pushed.
+The check in the console is read-only, but the catalog is no longer one-way.
+`deploy/openedx/lms-publish.py` runs on the LMS host every five minutes
+(`atheniq-lms-publish.timer`), reads `GET /api/admin/courses` here and
+`GET /api/courses/v1/courses/` from the LMS, and closes the gap through the CMS
+management command, because Open edX has no REST endpoint that creates a course:
+
+- a **published** catalog course the LMS does not serve is created as
+  `course-v1:<org>+<code>+<term>`, with the display name `CODE — Title`;
+- a course whose title was edited here is renamed in the LMS;
+- a course already present under that number and run is left alone, so the run
+  is idempotent and safe on a timer;
+- drafts are not published — a draft is the registrar's working record.
+
+Installed on `atheniq`: the script at `/usr/local/sbin/atheniq-lms-publish`, the
+units under `/etc/systemd/system`, and `/etc/atheniq/lms-publish.env` (mode 0600)
+holding `ATHENIQ_ADMIN_TOKEN`, `ATHENIQ_LMS_USER` (the Studio user the command
+acts as) and optionally the hosts and container name. `systemctl start
+atheniq-lms-publish.service` runs it once; `journalctl -u` shows each creation
+and rename. Deleting a course in the registrar does **not** delete it from the
+LMS: retiring taught courseware is a Studio decision, not a catalog edit.
 
 ### The embedded classroom
 

@@ -1,0 +1,13 @@
+[Unit]
+Description=AthenIQ registrar catalog → Open edX LMS publisher
+Documentation=file:///usr/local/sbin/atheniq-lms-publish
+After=docker.service network-online.target
+Wants=network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/atheniq/lms-publish.env
+ExecStart=/usr/local/sbin/atheniq-lms-publish
+TimeoutStartSec=900
+Nice=10
