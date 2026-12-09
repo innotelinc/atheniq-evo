@@ -213,6 +213,90 @@ describe("classroom generation", () => {
   });
 });
 
+describe("the stage a classroom lives at", () => {
+  it("is learned from the run when the launch response did not name it", async () => {
+    const late = await startStack({ openmaicUnnamedStage: true });
+    try {
+      const created = await post(
+        `${late.bridge.url}/v1/classrooms`,
+        { courseKey: COURSE_KEY, learnerId: LEARNER_ID, requirement: "Binary search." },
+        { authorization: `Bearer ${late.serviceToken}` },
+      );
+      assert.equal(created.status, 201);
+      const room = created.body as { classroomId: string; launchUrl: string };
+      assert.equal(room.launchUrl, `${late.config.openmaic.baseUrl}/`, "no stage was named yet");
+
+      const detail = await get(`${late.bridge.url}/v1/classrooms/${room.classroomId}`, {
+        authorization: `Bearer ${late.serviceToken}`,
+      });
+      assert.equal(detail.status, 200);
+      const view = detail.body as { stageId: string | null; launchUrl: string };
+      assert.equal(view.stageId, "stage_late");
+      assert.equal(view.launchUrl, `${late.config.openmaic.baseUrl}/classroom/stage_late`);
+
+      const run = late.openmaic.calls.find((call) => call.path === "/api/generation-runs/job_abc");
+      assert.ok(run, "the run was read for the stage");
+      const verified = verifyClassroomToken(
+        String(run.headers.authorization ?? "").replace("Bearer ", ""),
+        late.secret,
+      );
+      assert.equal(verified.ok, true, "the run is read as the room's own learner");
+
+      // The stage is kept, so an opened classroom does not cost a lookup again.
+      await get(`${late.bridge.url}/v1/classrooms/${room.classroomId}`, {
+        authorization: `Bearer ${late.serviceToken}`,
+      });
+      const reads = late.openmaic.calls.filter((call) => call.path.startsWith("/api/generation-runs/"));
+      assert.equal(reads.length, 1);
+    } finally {
+      await late.cleanup();
+      await late.bridge.close();
+    }
+  });
+});
+
+describe("enrollment", () => {
+  it("writes the registration to the LMS with the learner's email", async () => {
+    const { status, body } = await post(
+      `${stack.bridge.url}/v1/enrollments`,
+      { learnerId: LEARNER_ID, courseKey: COURSE_KEY, email: "ada@atheniq.institute" },
+      service(),
+    );
+    assert.equal(status, 200);
+    assert.equal((body as { status: string }).status, "enrolled");
+
+    const call = stack.lms.calls.filter((entry) => entry.path === "/api/enrollment/v1/enrollment").at(-1);
+    assert.ok(call, "the LMS was asked to enroll the learner");
+    assert.deepEqual(call.body, {
+      course_details: { course_id: COURSE_KEY },
+      user: "ada@atheniq.institute",
+      enrollment_attributes: [],
+    });
+  });
+
+  it("prefers the LMS username when one is known", async () => {
+    const before = stack.lms.calls.length;
+    const { status } = await post(
+      `${stack.bridge.url}/v1/enrollments`,
+      { learnerId: LEARNER_ID, courseKey: COURSE_KEY, username: "ada", email: "ada@atheniq.institute" },
+      service(),
+    );
+    assert.equal(status, 200);
+    const call = stack.lms.calls.slice(before).find((entry) => entry.path === "/api/enrollment/v1/enrollment");
+    assert.equal((call?.body as { user: string }).user, "ada");
+  });
+
+  it("answers skipped when there is no identity to enroll", async () => {
+    const { status, body } = await post(
+      `${stack.bridge.url}/v1/enrollments`,
+      { learnerId: LEARNER_ID, courseKey: COURSE_KEY },
+      service(),
+    );
+    assert.equal(status, 422);
+    assert.equal((body as { status: string }).status, "skipped");
+  });
+});
+
 describe("completion fan-out", () => {
   let classroomId: string;
 

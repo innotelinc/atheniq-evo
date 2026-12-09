@@ -27,6 +27,11 @@ export interface ClassroomRecord {
   lmsUsername?: string;
   /** OpenMAIC's generation-run / job id. */
   jobId: string;
+  /**
+   * The stage OpenMAIC named for this room. A run usually names one only after
+   * it has written the outline, so the field is filled in on a later read.
+   */
+  stageId?: string;
   requirement: string;
   createdAt: string;
   createdBy: string;

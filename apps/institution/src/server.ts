@@ -21,10 +21,11 @@ import { Catalog, coerceGrading, coerceModules, type CourseInput } from "./catal
 import { coerceDraft, generateDraft, suggestCode } from "./ai.ts";
 import { programBySlug } from "./content.ts";
 import { instituteRecord } from "./institute-api.ts";
-import { fetchLmsCatalog } from "./sync.ts";
+import { fetchLmsCatalog, syncEnrollment } from "./sync.ts";
 import {
   backfillClassrooms,
   canGenerate,
+  classroomStage,
   generateInBackground,
   signInToClassroom,
   stageFrom,
@@ -423,18 +424,46 @@ route("public", "GET", "/portal/register", (context) => {
     ),
   );
 });
-route("public", "POST", "/portal/register", (context) => {
+route("public", "POST", "/portal/register", async (context) => {
   const student = studentRequired(context);
   const code = (context.body.get("courseCode") ?? "").trim();
   const result = context.registry.register(student.id, code);
-  const enrollments = context.registry.enrollmentsFor(student.id);
   const ui = contextFor(context.config);
   const seats = seatCounts(context.registry);
   const courses = context.registry.courses().all();
   if (!result.ok) {
-    return html(409, register(ui, student, enrollments, seats, courses, { error: result.error }));
+    return html(
+      409,
+      register(ui, student, context.registry.enrollmentsFor(student.id), seats, courses, { error: result.error }),
+    );
   }
-  return html(200, register(ui, student, enrollments, seats, courses, { notice: `Registered for ${code}. The seat is held for you.` }));
+
+  // The seat is the registrar's decision and is already recorded. The courseware
+  // is the LMS's, and the bridge is the only party with its credential: hand it
+  // over now, and keep the answer on the enrollment rather than failing a
+  // registration the student has already made.
+  const course = context.registry.courses().byCode(result.value.courseCode);
+  let trailer = "";
+  if (course) {
+    const synced = await syncEnrollment(
+      context.config,
+      { learnerId: student.id, courseKey: course.key, email: student.schoolEmail },
+      context.fetcher,
+    );
+    context.registry.noteEnrollmentLms(result.value.id, {
+      status: synced.status,
+      detail: synced.detail,
+      at: new Date().toISOString(),
+    });
+    if (!synced.ok) trailer = ` The LMS has not confirmed the seat yet: ${synced.detail}`;
+  }
+
+  return html(
+    200,
+    register(ui, student, context.registry.enrollmentsFor(student.id), seats, courses, {
+      notice: `Registered for ${code}. The seat is held for you.${trailer}`,
+    }),
+  );
 });
 route("public", "GET", "/portal/record", async (context) => {
   const student = studentRequired(context);
@@ -1141,15 +1170,25 @@ function classroomCookie(token: string, config: InstitutionConfig): string {
   return parts.join("; ");
 }
 
-route("registrar", "GET", "/courses/:code/classroom", ({ config, registry, params }) => {
-  const course = registry.courses().byCode(params.code ?? "");
+route("registrar", "GET", "/courses/:code/classroom", async ({ config, registry, params, fetcher }) => {
+  const catalog = registry.courses();
+  let course = catalog.byCode(params.code ?? "");
   const ui = contextFor(config);
   if (!course) return html(404, notFound(ui, "registrar"));
   const base = config.openmaicPublicUrl;
-  const stage = course.classroom?.stageId ?? null;
   // A classroom exists as soon as the bridge has created it, but OpenMAIC names
-  // the stage only once the generator has written one. Until then embed the
-  // classroom host: it is the same signed-in owner's library, not an empty page.
+  // the stage only once the generator has written one. Ask the bridge again on
+  // every visit: a room that has since been named deep-links, and one that has
+  // not yet falls back to the owner's library, which is not an empty page.
+  let stage = course.classroom?.stageId ?? null;
+  if (course.classroom && !stage) {
+    const discovered = await classroomStage(config, course, fetcher);
+    if (discovered) {
+      const saved = catalog.setClassroom(course.code, { ...course.classroom, stageId: discovered });
+      if (saved.ok) course = saved.value;
+      stage = discovered;
+    }
+  }
   const url = base && course.classroom ? (stage ? `${base}/classroom/${encodeURIComponent(stage)}` : `${base}/`) : null;
   return html(
     200,
@@ -1180,7 +1219,7 @@ route("registrar", "POST", "/courses/:code/classroom", async ({ config, registry
     return html(502, classroomView(ui, course, { configured, error: signed.note }));
   }
   // A later sign-in can name the stage the first response did not have yet.
-  const stage = stageFrom(signed.url);
+  const stage = signed.stageId ?? stageFrom(signed.url);
   if (stage && course.classroom && stage !== course.classroom.stageId) {
     const saved = catalog.setClassroom(course.code, { ...course.classroom, stageId: stage });
     if (saved.ok) course = saved.value;

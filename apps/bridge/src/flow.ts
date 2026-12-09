@@ -22,6 +22,8 @@ import {
   type CompletionResponse,
   type CreateClassroomRequest,
   type CreateClassroomResponse,
+  type EnrollLearnerRequest,
+  type EnrollLearnerResponse,
   type IssueCredentialRequest,
   type IssueCredentialResponse,
   type SsoClassroomRequest,
@@ -38,8 +40,8 @@ import {
   type CompletionRecord,
   type RetryState,
 } from "./ledger.ts";
-import { lmsCompletionStep, lmsGradeStep } from "./clients/lms.ts";
-import { startClassroom } from "./clients/openmaic.ts";
+import { enrollInCourse, lmsCompletionStep, lmsConfigured, lmsGradeStep } from "./clients/lms.ts";
+import { readRunStage, startClassroom } from "./clients/openmaic.ts";
 import { completeEnrollment, issueCredential } from "./clients/console.ts";
 import type { Fetcher } from "./http.ts";
 
@@ -146,6 +148,7 @@ export async function createClassroom(
     courseKey: input.courseKey,
     learnerId: input.learnerId,
     jobId: started.jobId ?? "",
+    ...(started.stageId ? { stageId: started.stageId } : {}),
     requirement: input.requirement,
     createdAt,
     createdBy: actor,
@@ -171,6 +174,117 @@ export async function createClassroom(
     token,
     expiresIn: deps.config.tokenTtlSeconds,
     createdAt,
+  };
+}
+
+export type ClassroomDetail = Omit<ClassroomRecord, "stageId"> & {
+  stageId: string | null;
+  /** Where the browser should go; the library when no stage is named yet. */
+  launchUrl: string;
+};
+
+/**
+ * One classroom, with the stage it currently lives at.
+ *
+ * OpenMAIC names a stage only once a run has written its outline, so a room
+ * started minutes ago can still be a job without a stage. Asking the run on the
+ * way out — and keeping the answer — is what lets the console deep-link into
+ * the room instead of leaving the learner at their library.
+ */
+export async function classroomDetails(deps: FlowDeps, id: string): Promise<ClassroomDetail> {
+  const record = deps.ledger.snapshot().classrooms.find((item) => item.id === id);
+  if (!record) throw new FlowError(404, "NOT_FOUND", "No such classroom.");
+
+  let stageId = record.stageId ?? null;
+  if (!stageId && record.jobId) {
+    stageId = await readRunStage(
+      { baseUrl: deps.config.openmaic.baseUrl, fetcher: deps.fetcher },
+      { token: mintFor(deps, record, {}), runId: record.jobId },
+    );
+    if (stageId) {
+      await deps.ledger.update((data) => {
+        const stored = data.classrooms.find((item) => item.id === id);
+        if (!stored) return;
+        stored.stageId = stageId as string;
+        deps.ledger.recordEvent(data, "classroom.staged", id, `Stage ${stageId}.`, clock(deps));
+      });
+      record.stageId = stageId;
+    }
+  }
+
+  return { ...record, stageId, launchUrl: classroomUrl(deps.config, stageId) };
+}
+
+/** The LMS's own words for a refusal, when it sent any. */
+function refusalText(result: { body: Record<string, unknown> | null; text: string; error: string | null; status: number }): string {
+  const message = result.body?.message ?? result.body?.detail ?? result.body?.error;
+  if (typeof message === "string" && message) return message;
+  return `${result.error ?? `HTTP ${result.status}`} ${result.text}`.trim();
+}
+
+/**
+ * Put a registration into the LMS.
+ *
+ * This is the one place a seat becomes courseware. It is deliberately not part
+ * of a completion: a student who registers must be enrolled before they ever
+ * open a classroom, and a retry of a completion must never enroll anyone again.
+ */
+export async function enrollLearner(
+  deps: FlowDeps,
+  input: EnrollLearnerRequest,
+): Promise<EnrollLearnerResponse> {
+  const lmsOptions = {
+    baseUrl: deps.config.lms.baseUrl,
+    token: deps.config.lms.token,
+    gradeUsageId: deps.config.lms.gradeUsageId,
+    clientId: deps.config.lms.clientId,
+    clientSecret: deps.config.lms.clientSecret,
+    fetcher: deps.fetcher,
+  };
+
+  if (!lmsConfigured(lmsOptions)) {
+    return {
+      ok: false,
+      learnerId: input.learnerId,
+      courseKey: input.courseKey,
+      status: "failed",
+      detail: deps.config.lms.baseUrl
+        ? "No LMS credential is configured (LMS_API_TOKEN, or LMS_CLIENT_ID and LMS_CLIENT_SECRET)."
+        : "LMS_BASE_URL is not configured.",
+    };
+  }
+  if (!input.username && !input.email) {
+    return {
+      ok: false,
+      learnerId: input.learnerId,
+      courseKey: input.courseKey,
+      status: "skipped",
+      detail: "No LMS username or email for this learner, so nothing was enrolled.",
+    };
+  }
+
+  const result = await enrollInCourse(lmsOptions, input);
+  const detail = result.ok
+    ? `Enrolled in ${input.courseKey}.`
+    : `The LMS refused the enrollment: ${refusalText(result)}`;
+
+  await deps.ledger.update((data) => {
+    deps.ledger.recordEvent(
+      data,
+      result.ok ? "enrollment.written" : "enrollment.refused",
+      input.learnerId,
+      `${input.courseKey}: ${detail}`,
+      clock(deps),
+    );
+  });
+
+  return {
+    ok: result.ok,
+    learnerId: input.learnerId,
+    courseKey: input.courseKey,
+    status: result.ok ? "enrolled" : "failed",
+    detail,
+    http: result.status,
   };
 }
 

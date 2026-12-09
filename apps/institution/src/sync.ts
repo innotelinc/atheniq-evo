@@ -1,11 +1,14 @@
 /**
- * The LMS catalog, read-only.
+ * The LMS, as the console uses it.
  *
- * The console edits the Institute's catalog and the LMS serves courseware. The
- * one fact the console cannot know is whether a course is actually live at
- * `atheniq.courses` right now, so it asks the public catalog endpoint — the same
- * one the console uses, which needs no token. Every failure is reported, never
- * thrown: a restarting LMS must not stop the registrar drawing a page.
+ * Two things cross this line. The catalog is read: the console cannot know
+ * whether a course is actually live at `atheniq.courses` right now, so it asks
+ * the public catalog endpoint, which needs no token. An enrollment is written:
+ * a seat in the registry is only real courseware once the LMS holds it, and the
+ * bridge is the only party with an LMS credential, so the console asks it.
+ *
+ * Every failure is reported, never thrown: a restarting LMS must not stop the
+ * registrar drawing a page.
  */
 
 import type { InstitutionConfig } from "./config.ts";
@@ -45,6 +48,64 @@ function rows(payload: unknown): { code: string; title: string; key: string }[] 
     courses.push({ code, title, key });
   }
   return courses;
+}
+
+export interface EnrollmentSyncResult {
+  ok: boolean;
+  status: "enrolled" | "skipped" | "failed";
+  detail: string;
+}
+
+/**
+ * Put one registration into the LMS, through the bridge.
+ *
+ * Called after the registry has already recorded the seat: the seat is the
+ * registrar's decision and does not depend on the LMS answering. A refusal is
+ * kept on the enrollment so the registrar can see which learners are not yet in
+ * the courseware.
+ */
+export async function syncEnrollment(
+  config: InstitutionConfig,
+  input: { learnerId: string; courseKey: string; username?: string; email?: string },
+  fetcher: typeof fetch = fetch,
+): Promise<EnrollmentSyncResult> {
+  if (!config.bridgeUrl || !config.bridgeToken) {
+    return { ok: false, status: "skipped", detail: "The bridge is not configured, so the LMS was not asked." };
+  }
+  try {
+    const response = await fetcher(`${config.bridgeUrl}/v1/enrollments`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        authorization: `Bearer ${config.bridgeToken}`,
+        "x-atheniq-actor": "institution-console",
+      },
+      body: JSON.stringify(input),
+      signal: AbortSignal.timeout(12_000),
+    });
+    const text = await response.text();
+    let body: { status?: unknown; detail?: unknown } = {};
+    try {
+      body = JSON.parse(text) as { status?: unknown; detail?: unknown };
+    } catch {
+      body = {};
+    }
+    const detail = typeof body.detail === "string" && body.detail ? body.detail : text.slice(0, 300);
+    if (!response.ok) {
+      return {
+        ok: false,
+        status: body.status === "skipped" ? "skipped" : "failed",
+        detail: detail || `The bridge answered HTTP ${response.status}.`,
+      };
+    }
+    return { ok: true, status: "enrolled", detail: detail || `Enrolled in ${input.courseKey}.` };
+  } catch (error) {
+    return {
+      ok: false,
+      status: "failed",
+      detail: `The bridge is unreachable (${error instanceof Error ? error.message : String(error)}).`,
+    };
+  }
 }
 
 export async function fetchLmsCatalog(

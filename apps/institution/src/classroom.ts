@@ -39,6 +39,8 @@ export interface SignInResult {
   token: string | null;
   /** Where the iframe (or a redirect) should point. */
   url: string | null;
+  /** The stage the classroom now lives at, when the bridge named one. */
+  stageId: string | null;
 }
 
 function bridgeReady(config: InstitutionConfig): string | null {
@@ -75,6 +77,34 @@ export function requirementDigest(course: CatalogCourse): string {
  */
 export function canGenerate(config: InstitutionConfig): boolean {
   return Boolean(config.openmaicGenerateUrl || (config.bridgeUrl && config.bridgeToken));
+}
+
+/**
+ * The stage the bridge's record now names.
+ *
+ * A room is a generation job before it is a stage, so the stage the launch
+ * response could not name is asked for again when staff open the classroom.
+ * The bridge asks OpenMAIC's run, which is the only party that knows.
+ */
+export async function classroomStage(
+  config: InstitutionConfig,
+  course: CatalogCourse,
+  fetcher: typeof fetch = fetch,
+): Promise<string | null> {
+  const id = course.classroom?.classroomId;
+  if (!id || id.startsWith("openmaic:") || bridgeReady(config)) return null;
+
+  try {
+    const response = await fetcher(`${config.bridgeUrl}/v1/classrooms/${encodeURIComponent(id)}`, {
+      headers: { authorization: `Bearer ${config.bridgeToken}`, accept: "application/json" },
+      signal: AbortSignal.timeout(8_000),
+    });
+    if (!response.ok) return null;
+    const body = (await response.json()) as { stageId?: unknown };
+    return typeof body.stageId === "string" && body.stageId ? body.stageId : null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -315,7 +345,9 @@ export async function signInToClassroom(
   fetcher: typeof fetch = fetch,
 ): Promise<SignInResult> {
   const missing = bridgeReady(config);
-  if (missing) return { ok: false, note: `The bridge is not configured: ${missing}`, token: null, url: null };
+  if (missing) {
+    return { ok: false, note: `The bridge is not configured: ${missing}`, token: null, url: null, stageId: null };
+  }
 
   try {
     const response = await fetcher(`${config.bridgeUrl}/v1/sso/classroom`, {
@@ -340,19 +372,24 @@ export async function signInToClassroom(
         note: `The bridge refused the classroom sign-in (HTTP ${response.status}): ${text.slice(0, 300)}`,
         token: null,
         url: null,
+        stageId: null,
       };
     }
     const body = JSON.parse(text) as { token?: string; classroomUrl?: string };
     if (!body.token) {
-      return { ok: false, note: "The bridge returned no classroom token.", token: null, url: null };
+      return { ok: false, note: "The bridge returned no classroom token.", token: null, url: null, stageId: null };
     }
-    const stage = course.classroom?.stageId ?? null;
+    // The room may have been a job when it was first recorded; the bridge knows
+    // the stage by now, and a deep link is the difference between a classroom
+    // and a library page.
+    const stage = course.classroom?.stageId ?? (await classroomStage(config, course, fetcher));
     const base = (config.openmaicPublicUrl || "").replace(/\/+$/, "");
     return {
       ok: true,
       note: "",
       token: body.token,
       url: base && stage ? `${base}/classroom/${encodeURIComponent(stage)}` : body.classroomUrl ?? null,
+      stageId: stage,
     };
   } catch (error) {
     return {
@@ -360,6 +397,7 @@ export async function signInToClassroom(
       note: `The bridge is unreachable (${error instanceof Error ? error.message : String(error)}).`,
       token: null,
       url: null,
+      stageId: null,
     };
   }
 }

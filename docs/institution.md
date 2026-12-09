@@ -241,11 +241,16 @@ through the bridge's gateway, which is the only route into OpenMAIC.
 `docs/cutover.md` has the same proof as commands for both real hosts.
 The response sets `atheniq_classroom` with `Domain=.atheniq.institute; Secure;
 HttpOnly; SameSite=Lax`, and the iframe at `classroom.atheniq.institute` renders
-the room as the registrar's identity instead of asking for a sign-in. Until the
-generator has named a stage, the page embeds the classroom host itself — the same
-signed-in owner's library — so the cookie is exercised before a stage exists. A sign-in
-wall inside the frame means the cookie did not cross: compare the two hostnames,
-the cookie's `Domain`, and that both are HTTPS.
+the room as the registrar's identity instead of asking for a sign-in. A room is a generation job before it is a stage: the launch response names one
+only once the run has written its outline. Opening the classroom page therefore
+asks the bridge for the room again (`GET /v1/classrooms/<id>`), which reads
+OpenMAIC's run (`GET /api/generation-runs/<run>`) as the room's own learner and
+keeps the stage it finds on the record. The iframe then deep-links to
+`/classroom/<stage>`, and later visits cost no lookup. Until a stage exists the
+page embeds the classroom host itself — the same signed-in owner's library — so
+the cookie is exercised before there is a room to open. A sign-in wall inside
+the frame means the cookie did not cross: compare the two hostnames, the
+cookie's `Domain`, and that both are HTTPS.
 
 ### Backfilling classrooms
 
@@ -279,6 +284,23 @@ staff) and cached until it nears expiry, so a long-running bridge does not go
 quiet when a static token lapses. Only the LMS step is required: an estate
 without the console or the credential service still records the completion as
 delivered instead of retrying it forever.
+
+### A registration becomes an enrollment
+
+The seat is the registrar's decision; the courseware is the LMS's. A student who
+registers in the portal is handed to the bridge (`POST /v1/enrollments`, service
+token) in the same request, and the bridge writes Open edX's
+`POST /api/enrollment/v1/enrollment` for the course's own runtime key, addressing
+the learner by LMS username when one is known and otherwise by the student's
+`@MAIL_DOMAIN` address. The answer — `enrolled`, `skipped` or `failed`, with the
+LMS's own words — is kept on the enrollment and shown in the LMS column of the
+student's page in the console.
+
+The order matters and is deliberate: the registry records the seat first, and a
+bridge or LMS that cannot deliver never undoes a registration the student has
+already made. A `failed` answer means the LMS has no account for that address
+yet, or the course key is not built there; it is the registrar's signal to
+provision the learner or publish the course, not a reason to refuse the seat.
 
 ## Accounts and the `@MAIL_DOMAIN` address
 

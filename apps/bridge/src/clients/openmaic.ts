@@ -73,6 +73,30 @@ export async function startClassroom(
   };
 }
 
+/**
+ * The stage a generation run has named, if it has named one yet.
+ *
+ * A run answers `202` before it has written the outline, and only attaches a
+ * `stageId` once it has. Reading the run is therefore how a classroom that was
+ * started early learns where it actually lives; a run that has not reached that
+ * point answers without one, which is not an error.
+ */
+export async function readRunStage(
+  options: OpenMaicOptions,
+  input: { token: string; runId: string },
+): Promise<string | null> {
+  const result = await call({
+    baseUrl: options.baseUrl,
+    path: `/api/generation-runs/${encodeURIComponent(input.runId)}`,
+    headers: { authorization: `Bearer ${input.token}` },
+    fetcher: options.fetcher,
+    timeoutMs: options.timeoutMs ?? 10_000,
+  });
+  if (!result.ok) return null;
+  const data = (result.body?.data ?? result.body) as Record<string, unknown> | null;
+  return pickString(data, "stageId");
+}
+
 function pickString(data: Record<string, unknown> | null, key: string): string | null {
   const value = data?.[key];
   return typeof value === "string" && value ? value : null;

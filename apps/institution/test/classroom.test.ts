@@ -247,6 +247,158 @@ test("the courses page offers a backfill and pressing it fills the gaps", async 
   }
 });
 
+/** A console that can reach a bridge, for the paths that ask it for more. */
+function bridgedConfig() {
+  return loadConfig({
+    NODE_ENV: "test",
+    SESSION_SECRET: "s".repeat(48),
+    REGISTRAR_EMAIL: "registrar@atheniq.institute",
+    REGISTRAR_PASSWORD: "atheniq-registrar",
+    INSTITUTION_SEED_DEMO: "false",
+    PUBLIC_ORIGIN: "http://localhost:8080",
+    REGISTRAR_ORIGIN: "http://registrar.localhost:8080",
+    OPENMAIC_PUBLIC_URL: "https://class.atheniq.courses",
+    ATHENIQ_BRIDGE_URL: "http://bridge.test",
+    ATHENIQ_BRIDGE_SERVICE_TOKEN: "b".repeat(32),
+  });
+}
+
+/**
+ * A classroom is a job before it is a stage. Opening the page asks the bridge
+ * again, and once the room is named the iframe deep-links into it.
+ */
+test("the classroom page follows the stage the bridge names later", async () => {
+  const settings = bridgedConfig();
+  const registry = new Registry(Store.inMemory(), settings);
+  const catalog = registry.courses();
+  const course = catalog.byCode("AI101");
+  assert.ok(course);
+  catalog.setClassroom("AI101", {
+    classroomId: "cls_late",
+    stageId: null,
+    jobId: "job_late",
+    createdAt: new Date().toISOString(),
+  });
+
+  const asked: string[] = [];
+  const fetcher = (async (input: unknown) => {
+    const url = String(input);
+    asked.push(url);
+    return new Response(
+      JSON.stringify({ id: "cls_late", stageId: "stage_late", launchUrl: "https://class.atheniq.courses/classroom/stage_late" }),
+      { status: 200, headers: { "content-type": "application/json" } },
+    );
+  }) as typeof fetch;
+
+  const server = createInstitutionServer({ config: settings, registry, mailer: null, fetcher });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address() as AddressInfo;
+
+  try {
+    const signed = await call(port, "POST", "/signin", {
+      body: new URLSearchParams({ email: "registrar@atheniq.institute", password: "atheniq-registrar" }).toString(),
+    });
+    const setCookie = signed.headers["set-cookie"];
+    const cookie = String(Array.isArray(setCookie) ? setCookie[0] : setCookie).split(";")[0] ?? "";
+
+    const page = await call(port, "GET", "/courses/AI101/classroom", { cookie });
+    assert.equal(page.status, 200);
+    assert.match(page.body, /https:\/\/class\.atheniq\.courses\/classroom\/stage_late/);
+    assert.deepEqual(asked, ["http://bridge.test/v1/classrooms/cls_late"]);
+    assert.equal(catalog.byCode("AI101")?.classroom?.stageId, "stage_late", "the stage is kept on the course");
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
+/**
+ * A seat is the registrar's decision; the courseware is the LMS's. Registering
+ * hands the enrollment to the bridge once and keeps the answer, and a bridge
+ * that cannot deliver does not undo the seat.
+ */
+test("registering hands the enrollment to the LMS and keeps the answer", async () => {
+  const settings = bridgedConfig();
+  const registry = new Registry(Store.inMemory(), settings);
+  const created = registry.createApplication({
+    firstName: "Ada",
+    lastName: "Lovelace",
+    email: "ada@example.com",
+    country: "United Kingdom",
+    programSlug: "bsc-applied-ai",
+    termId: "2027A",
+    statement:
+      "I have spent four years building scheduling software for a regional health service and want the mathematics to reason about it properly.",
+    consent: "on",
+  });
+  assert.equal(created.ok, true);
+  if (!created.ok) return;
+  const admitted = registry.decide(created.value.id, "admit", "");
+  assert.ok(admitted.ok && admitted.value.student && admitted.value.tempPassword);
+  if (!admitted.ok || !admitted.value.student || !admitted.value.tempPassword) return;
+  const student = admitted.value.student;
+  // A temporary password forces a change before the portal opens; the test
+  // does what the student would.
+  const password = "a-much-longer-password";
+  assert.equal(registry.changePassword(student.id, admitted.value.tempPassword, password).ok, true);
+
+  const posted: { url: string; body: unknown }[] = [];
+  const fetcher = (async (input: unknown, init?: RequestInit) => {
+    const url = String(input);
+    posted.push({ url, body: init?.body ? JSON.parse(String(init.body)) : null });
+    return new Response(
+      JSON.stringify({
+        ok: true,
+        learnerId: student.id,
+        courseKey: "course-v1:AthenIQ+AI101+2027A",
+        status: "enrolled",
+        detail: "Enrolled in course-v1:AthenIQ+AI101+2027A.",
+      }),
+      { status: 200, headers: { "content-type": "application/json" } },
+    );
+  }) as typeof fetch;
+
+  const server = createInstitutionServer({ config: settings, registry, mailer: null, fetcher });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address() as AddressInfo;
+
+  try {
+    const base = `http://127.0.0.1:${port}`;
+    const signed = await fetch(`${base}/portal/signin`, {
+      method: "POST",
+      headers: { "content-type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ email: student.schoolEmail, password }).toString(),
+      redirect: "manual",
+    });
+    assert.equal(signed.status, 303);
+    const cookie = (signed.headers.get("set-cookie") ?? "").split(";")[0] ?? "";
+
+    const registered = await fetch(`${base}/portal/register`, {
+      method: "POST",
+      headers: {
+        cookie,
+        "content-type": "application/x-www-form-urlencoded",
+      },
+      body: new URLSearchParams({ courseCode: "AI101" }).toString(),
+      redirect: "manual",
+    });
+    assert.equal(registered.status, 200);
+    assert.match(await registered.text(), /The seat is held for you/);
+
+    assert.equal(posted.length, 1, "the bridge was asked once");
+    assert.equal(posted[0]?.url, "http://bridge.test/v1/enrollments");
+    assert.deepEqual(posted[0]?.body, {
+      learnerId: student.id,
+      courseKey: "course-v1:AthenIQ+AI101+2027A",
+      email: student.schoolEmail,
+    });
+
+    const enrollment = registry.enrollmentsFor(student.id)[0];
+    assert.equal(enrollment?.lms?.status, "enrolled");
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
 test("with no generator configured nothing is started", async () => {
   const catalog = Catalog.inMemory();
   const course = catalog.byCode("AI101");

@@ -77,6 +77,12 @@ export interface Enrollment {
   status: EnrollmentStatus;
   registeredAt: string;
   grade?: string;
+  /** What the LMS said when the registration was handed to it. */
+  lms?: {
+    status: "enrolled" | "skipped" | "failed";
+    detail: string;
+    at: string;
+  };
 }
 
 export interface StoreData {

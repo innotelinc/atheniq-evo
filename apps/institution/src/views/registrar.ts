@@ -483,7 +483,7 @@ export function studentDetail(
         ${
           enrollments.length > 0
             ? `<div class="table-wrap"><table class="table">
-                <thead><tr><th>Course</th><th>Term</th><th class="num">Credits</th><th>Registered</th><th>Status</th></tr></thead>
+                <thead><tr><th>Course</th><th>Term</th><th class="num">Credits</th><th>Registered</th><th>Status</th><th>LMS</th></tr></thead>
                 <tbody>
                   ${enrollments
                     .map(
@@ -493,6 +493,7 @@ export function studentDetail(
                         <td class="num">${courseOf(courses, enrollment.courseCode)?.credits ?? 0}</td>
                         <td>${esc(dateLabel(enrollment.registeredAt))}</td>
                         <td>${statusBadge(enrollment.status)}</td>
+                        <td>${esc(enrollment.lms?.status ?? "—")}<span class="table__sub">${esc((enrollment.lms?.detail ?? "").slice(0, 120))}</span></td>
                       </tr>`,
                     )
                     .join("")}

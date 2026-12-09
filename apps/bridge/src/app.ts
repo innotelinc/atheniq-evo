@@ -13,6 +13,7 @@ import {
   HOOK_TIMESTAMP_HEADER,
   parseCompletionRequest,
   parseCreateClassroomRequest,
+  parseEnrollLearnerRequest,
   parseIssueCredentialRequest,
   parseSsoClassroomRequest,
   type HealthResponse,
@@ -23,8 +24,10 @@ import type { LedgerStore } from "./ledger.ts";
 import {
   FlowError,
   awardCredential,
+  classroomDetails,
   completeClassroom,
   createClassroom,
+  enrollLearner,
   ssoClassroom,
   transcript,
   type FlowDeps,
@@ -251,13 +254,19 @@ async function route(deps: HandlerDeps, request: IncomingMessage, rawBody: strin
     return json(200, { learnerId, entries: transcript(deps, learnerId) });
   }
 
+  if (path === "/v1/enrollments" && method === "POST") {
+    serviceRequired(request, deps.config);
+    const parsed = parseEnrollLearnerRequest(parseJson(rawBody));
+    if (!parsed.ok) return failure(400, "INVALID_REQUEST", parsed.error);
+    const result = await enrollLearner(deps, parsed.value);
+    return json(result.ok ? 200 : result.status === "skipped" ? 422 : 502, result);
+  }
+
   const classroomMatch = /^\/v1\/classrooms\/([^/]+)$/.exec(path);
   if (classroomMatch && method === "GET") {
     serviceRequired(request, deps.config);
     const id = decodeURIComponent(classroomMatch[1] as string);
-    const record = deps.ledger.snapshot().classrooms.find((item) => item.id === id);
-    if (!record) return failure(404, "NOT_FOUND", "No such classroom.");
-    return json(200, record);
+    return json(200, await classroomDetails(deps, id));
   }
 
   if (
@@ -267,6 +276,7 @@ async function route(deps: HandlerDeps, request: IncomingMessage, rawBody: strin
       "/v1/completions",
       "/v1/completions/needs-retry",
       "/v1/credentials",
+      "/v1/enrollments",
     ].includes(path)
   ) {
     return failure(405, "METHOD_NOT_ALLOWED", `${method} is not allowed on ${path}.`);

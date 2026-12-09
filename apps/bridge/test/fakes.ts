@@ -92,6 +92,8 @@ export interface StackOptions {
   /** Configure the LMS grade write by giving a numeric user id for this learner. */
   lmsUserMap?: Record<string, number>;
   withLmsCredentials?: boolean;
+  /** Start classrooms as a job that has not named a stage yet. */
+  openmaicUnnamedStage?: boolean;
 }
 
 export async function startStack(options: StackOptions = {}): Promise<Stack> {
@@ -105,7 +107,17 @@ export async function startStack(options: StackOptions = {}): Promise<Stack> {
       return { status: 200, body: { ok: true, page: "classroom" } };
     }
     if (call.path === "/api/generate-classroom") {
-      return { status: 202, body: { success: true, data: { id: "job_abc", stageId: "stage_xyz" } } };
+      return {
+        status: 202,
+        body: {
+          success: true,
+          data: { id: "job_abc", ...(options.openmaicUnnamedStage ? {} : { stageId: "stage_xyz" }) },
+        },
+      };
+    }
+    // The run snapshot: the only place a stage appears once the outline is written.
+    if (call.path.startsWith("/api/generation-runs/")) {
+      return { status: 200, body: { success: true, data: { id: "job_abc", state: "running", stageId: "stage_late" } } };
     }
     return { status: 404, body: {} };
   });

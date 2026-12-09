@@ -343,6 +343,19 @@ export class Registry {
     };
   }
 
+  /**
+   * Keep what the LMS answered about one registration.
+   *
+   * The seat is the registrar's decision; this is only the evidence that the
+   * courseware exists for it, so it never changes an enrollment's status.
+   */
+  noteEnrollmentLms(enrollmentId: string, note: NonNullable<Enrollment["lms"]>): void {
+    this.store.mutate((data) => {
+      const target = data.enrollments.find((item) => item.id === enrollmentId);
+      if (target) target.lms = note;
+    });
+  }
+
   creditsEarned(studentId: string): number {
     return this.enrollmentsFor(studentId)
       .filter((item) => item.status === "completed")
@@ -389,12 +402,12 @@ export class Registry {
       return { ok: false, error: `${course.code} is full. Contact the registrar for the waitlist.` };
     }
 
-    const enrollment = {
+    const enrollment: Enrollment = {
       id: id("enr"),
       studentId,
       courseCode: course.code,
       termId: course.termId,
-      status: "registered" as const,
+      status: "registered",
       registeredAt: now.toISOString(),
     };
     this.store.mutate((data) => {

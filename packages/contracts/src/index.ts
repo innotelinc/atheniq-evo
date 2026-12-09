@@ -119,6 +119,34 @@ export interface CreateClassroomResponse {
   createdAt: string;
 }
 
+/**
+ * Put a registration into the LMS.
+ *
+ * The console owns the seat; the LMS owns the courseware. A registration that
+ * never reaches the LMS is a student who cannot open the course, so the console
+ * asks the bridge — which holds the LMS credential — once, on registration.
+ */
+export interface EnrollLearnerRequest {
+  /** The AthenIQ person id, recorded in the bridge's ledger. */
+  learnerId: string;
+  courseKey: string;
+  /** The LMS username, preferred when the learner already has one. */
+  username?: string;
+  /** The LMS account's email, used when there is no username. */
+  email?: string;
+}
+
+export interface EnrollLearnerResponse {
+  ok: boolean;
+  learnerId: string;
+  courseKey: string;
+  /** `enrolled` when the LMS holds it, `skipped` with no identity, `failed` when refused. */
+  status: "enrolled" | "skipped" | "failed";
+  detail: string;
+  /** The LMS's HTTP status, when the bridge reached it. */
+  http?: number;
+}
+
 /** One learning outcome the AI classroom observed, reported as evidence. */
 export interface OutcomeObservation {
   id: string;
@@ -353,6 +381,23 @@ export function parseCreateClassroomRequest(body: unknown): Validation<CreateCla
       requirement: requirement.value,
       materialIds: materialIds.value,
     },
+  };
+}
+
+export function parseEnrollLearnerRequest(body: unknown): Validation<EnrollLearnerRequest> {
+  const obj = record(body);
+  if (!obj) return { ok: false, error: "body must be a JSON object" };
+  const learnerId = identifier(obj.learnerId, "learnerId");
+  if (!learnerId.ok) return learnerId;
+  const courseKey = parseCourseKey(obj.courseKey);
+  if (!courseKey.ok) return courseKey;
+  const username = optionalText(obj.username, "username", 150);
+  if (!username.ok) return username;
+  const email = optionalText(obj.email, "email", 320);
+  if (!email.ok) return email;
+  return {
+    ok: true,
+    value: { learnerId: learnerId.value, courseKey: courseKey.value, username: username.value, email: email.value },
   };
 }
 

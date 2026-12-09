@@ -41,7 +41,7 @@ export interface LmsOptions {
   usernameMap?: Record<string, number>;
 }
 
-function configured(options: LmsOptions): boolean {
+export function lmsConfigured(options: LmsOptions): boolean {
   return Boolean(
     options.baseUrl && (options.token || (options.clientId && options.clientSecret)),
   );
@@ -98,6 +98,41 @@ export function completionBlockKey(options: LmsOptions, courseKey?: string): str
   const match = /^course-v1:([^+]+)\+([^+]+)\+(.+)$/.exec(courseKey ?? "");
   if (!match) return "";
   return `block-v1:${match[1]}+${match[2]}+${match[3]}+type@course+block@course`;
+}
+
+/**
+ * Enroll a learner in a course.
+ *
+ * The LMS resolves `user` as a username or an email, so the caller supplies
+ * whichever the Institute holds. `audit` is the default mode when the course
+ * offers one: an enrollment made by the bridge must not claim a paid track the
+ * learner never chose.
+ */
+export async function enrollInCourse(
+  options: LmsOptions,
+  input: { courseKey: string; username?: string; email?: string },
+): Promise<UpstreamResult> {
+  const user = input.username || input.email;
+  if (!user) {
+    return { ok: false, status: 0, body: null, text: "", error: "No LMS username or email for this learner." };
+  }
+  const token = await accessToken(options);
+  if (!token) {
+    return { ok: false, status: 0, body: null, text: "", error: "No LMS access token." };
+  }
+  return call({
+    baseUrl: options.baseUrl,
+    path: "/api/enrollment/v1/enrollment",
+    method: "POST",
+    headers: { authorization: `Bearer ${token}` },
+    body: {
+      course_details: { course_id: input.courseKey },
+      user,
+      enrollment_attributes: [],
+    },
+    fetcher: options.fetcher,
+    timeoutMs: options.timeoutMs,
+  });
 }
 
 /**
@@ -230,7 +265,7 @@ export async function lmsCompletionStep(
   options: LmsOptions,
   input: LmsWriteInput,
 ): Promise<StepResult> {
-  if (!configured(options)) {
+  if (!lmsConfigured(options)) {
     return notConfiguredStep(
       "lms-completion",
       options.baseUrl
@@ -265,7 +300,7 @@ export async function lmsCompletionStep(
 
 /** Write the classroom's score as a subsection grade override, when it is possible. */
 export async function lmsGradeStep(options: LmsOptions, input: LmsWriteInput): Promise<StepResult> {
-  if (!configured(options)) {
+  if (!lmsConfigured(options)) {
     return notConfiguredStep(
       "lms-grade",
       options.baseUrl ? "LMS_API_TOKEN is not configured." : "LMS_BASE_URL is not configured.",
