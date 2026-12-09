@@ -15,6 +15,12 @@
  * When no id is known the grade step reports `not_configured` with the reason,
  * and the completion still lands. That is deliberate: the learner's progress is
  * never lost because one optional step is missing.
+ *
+ * The bearer the LMS wants is an OAuth2 access token, and the tokens it issues
+ * expire. A bridge holding one until the process restarts would stop writing
+ * progress silently, so when no static `LMS_API_TOKEN` is set the bridge mints
+ * its own from `LMS_CLIENT_ID`/`LMS_CLIENT_SECRET` and caches it until shortly
+ * before it expires.
  */
 
 import { call, type Fetcher, type UpstreamResult } from "../http.ts";
@@ -23,6 +29,9 @@ import type { StepResult } from "../contracts.ts";
 export interface LmsOptions {
   baseUrl: string;
   token: string;
+  /** Client credentials for minting an access token when no static one is set. */
+  clientId?: string;
+  clientSecret?: string;
   gradeUsageId: string;
   fetcher?: Fetcher;
   timeoutMs?: number;
@@ -33,16 +42,62 @@ export interface LmsOptions {
 }
 
 function configured(options: LmsOptions): boolean {
-  return Boolean(options.baseUrl && options.token);
+  return Boolean(
+    options.baseUrl && (options.token || (options.clientId && options.clientSecret)),
+  );
 }
 
-function auth(options: LmsOptions): Record<string, string> {
-  return { authorization: `Bearer ${options.token}` };
+const minted = new Map<string, { token: string; expiresAt: number }>();
+
+/**
+ * The bearer the LMS accepts: the configured token, or one minted from the
+ * client credentials and reused until it is nearly expired.
+ */
+export async function accessToken(options: LmsOptions): Promise<string | null> {
+  if (options.token) return options.token;
+  if (!options.baseUrl || !options.clientId || !options.clientSecret) return null;
+
+  const key = `${options.baseUrl}|${options.clientId}`;
+  const cached = minted.get(key);
+  if (cached && cached.expiresAt - 60_000 > Date.now()) return cached.token;
+
+  try {
+    const response = await (options.fetcher ?? fetch)(`${options.baseUrl}/oauth2/access_token`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/x-www-form-urlencoded",
+        accept: "application/json",
+      },
+      body: new URLSearchParams({
+        grant_type: "client_credentials",
+        client_id: options.clientId,
+        client_secret: options.clientSecret,
+      }).toString(),
+      signal: AbortSignal.timeout(options.timeoutMs ?? 10_000),
+    });
+    if (!response.ok) return null;
+    const body = (await response.json()) as { access_token?: string; expires_in?: number };
+    if (!body.access_token) return null;
+    minted.set(key, {
+      token: body.access_token,
+      expiresAt: Date.now() + (body.expires_in ?? 3_600) * 1_000,
+    });
+    return body.access_token;
+  } catch {
+    return null;
+  }
 }
 
-/** The LMS usage id a completion is written to, or an empty string. */
-export function completionBlockKey(options: LmsOptions): string {
-  return options.gradeUsageId;
+/**
+ * The block a completion is written to. A configured graded block wins; without
+ * one, the course block itself is the honest target — it exists in every
+ * course, including a course created without any courseware.
+ */
+export function completionBlockKey(options: LmsOptions, courseKey?: string): string {
+  if (options.gradeUsageId) return options.gradeUsageId;
+  const match = /^course-v1:([^+]+)\+([^+]+)\+(.+)$/.exec(courseKey ?? "");
+  if (!match) return "";
+  return `block-v1:${match[1]}+${match[2]}+${match[3]}+type@course+block@course`;
 }
 
 /**
@@ -56,7 +111,20 @@ export async function writeCompletion(
   options: LmsOptions,
   input: { courseKey: string; username: string; blockKey?: string; score?: number; maxScore?: number },
 ): Promise<UpstreamResult> {
-  const blockKey = input.blockKey || completionBlockKey(options);
+  const blockKey = input.blockKey || completionBlockKey(options, input.courseKey);
+  if (!blockKey) {
+    return {
+      ok: false,
+      status: 0,
+      body: null,
+      text: "",
+      error: "No block key for this course and no LMS_GRADE_USAGE_ID configured.",
+    };
+  }
+  const token = await accessToken(options);
+  if (!token) {
+    return { ok: false, status: 0, body: null, text: "", error: "No LMS access token." };
+  }
   const blocks: Record<string, number> = { [blockKey]: 1.0 };
   const body: Record<string, unknown> = {
     username: input.username,
@@ -71,7 +139,7 @@ export async function writeCompletion(
     baseUrl: options.baseUrl,
     path: "/api/completion/v1/completion-batch",
     method: "POST",
-    headers: auth(options),
+    headers: { authorization: `Bearer ${token}` },
     body,
     fetcher: options.fetcher,
     timeoutMs: options.timeoutMs,
@@ -112,11 +180,15 @@ export async function writeGrade(
   },
 ): Promise<UpstreamResult> {
   const usageId = input.usageId || options.gradeUsageId;
+  const token = await accessToken(options);
+  if (!token) {
+    return { ok: false, status: 0, body: null, text: "", error: "No LMS access token." };
+  }
   return call({
     baseUrl: options.baseUrl,
     path: `/api/grades/v1/gradebook/${encodeURIComponent(input.courseKey)}/bulk-update`,
     method: "POST",
-    headers: auth(options),
+    headers: { authorization: `Bearer ${token}` },
     body: [
       {
         user_id: input.userId,
@@ -161,7 +233,9 @@ export async function lmsCompletionStep(
   if (!configured(options)) {
     return notConfiguredStep(
       "lms-completion",
-      options.baseUrl ? "LMS_API_TOKEN is not configured." : "LMS_BASE_URL is not configured.",
+      options.baseUrl
+        ? "No LMS credential is configured (LMS_API_TOKEN, or LMS_CLIENT_ID and LMS_CLIENT_SECRET)."
+        : "LMS_BASE_URL is not configured.",
     );
   }
   if (!input.username) {

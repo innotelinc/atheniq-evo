@@ -35,6 +35,7 @@ import { probeConsole } from "./clients/console.ts";
 import { listModels, probeGateway } from "./clients/omniroute.ts";
 import type { Fetcher } from "./http.ts";
 import { needsRetry, retrySummary } from "./retry.ts";
+import { serveClassroom } from "./gateway.ts";
 
 const MAX_BODY_BYTES = 1024 * 1024;
 const SERVICE_NAME = "atheniq-bridge";
@@ -282,6 +283,23 @@ export function createHandler(deps: HandlerDeps) {
     response.setHeader("x-request-id", requestId);
 
     try {
+      const entry = new URL(request.url ?? "/", deps.config.origin);
+      const entryPath = entry.pathname.replace(/\/+$/, "") || "/";
+      // Everything that is not the bridge's own API is the classroom host: the
+      // same process also fronts OpenMAIC, so the registrar's iframe reaches a
+      // same-site origin holding the classroom cookie. The body is streamed by
+      // the gateway, never buffered here.
+      if (entryPath !== "/health" && !entryPath.startsWith("/v1/")) {
+        await serveClassroom(request, response, {
+          baseUrl: deps.config.openmaic.baseUrl,
+          secret: deps.config.jwtSecret,
+          frameAncestor: deps.config.frameAncestor,
+          ...(deps.now ? { now: deps.now } : {}),
+        });
+        log(`${response.statusCode} ${request.method} ${request.url} ${Date.now() - started}ms ${requestId}`);
+        return;
+      }
+
       const rawBody = request.method === "GET" || request.method === "HEAD" ? "" : await readBody(request);
       const reply = await route(deps, request, rawBody);
       for (const [name, value] of Object.entries(reply.headers ?? {})) response.setHeader(name, value);

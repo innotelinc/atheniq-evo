@@ -81,6 +81,9 @@ export function signClassroomToken(
   return { token: `${header}.${body}.${signature}`, claims };
 }
 
+/** The HttpOnly cookie the registrar sets for the classroom host. */
+export const CLASSROOM_COOKIE = "atheniq_classroom";
+
 const CLOCK_TOLERANCE_SECONDS = 30;
 const ROLES = new Set<string>(["learner", "instructor", "registrar", "service"]);
 

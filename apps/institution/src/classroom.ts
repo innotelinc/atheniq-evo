@@ -237,6 +237,54 @@ export async function generateClassroomContent(
   return { started: true, note: started.note };
 }
 
+export interface BackfillEntry {
+  code: string;
+  started: boolean;
+  note: string;
+}
+
+export interface BackfillResult {
+  results: BackfillEntry[];
+  started: number;
+  skipped: number;
+}
+
+/**
+ * Give every course that lacks one a classroom for its current requirement.
+ *
+ * A catalog that predates generation has courses with no room, and a live
+ * classroom host that was pointed at the wrong origin leaves rooms the catalog
+ * cannot find. This walks the catalog in code order and starts the missing
+ * ones, one at a time, so a backfill does not stampede the generator. A course
+ * whose requirement digest matches the room it has is skipped, which is what
+ * makes the call safe to repeat.
+ */
+export async function backfillClassrooms(
+  config: InstitutionConfig,
+  catalog: Catalog,
+  options: { codes?: string[]; limit?: number } = {},
+  fetcher: typeof fetch = fetch,
+): Promise<BackfillResult> {
+  const wanted = options.codes?.length
+    ? new Set(options.codes.map((code) => code.trim().toUpperCase()).filter(Boolean))
+    : null;
+  const limit = options.limit && options.limit > 0 ? Math.min(options.limit, 100) : 100;
+  const results: BackfillEntry[] = [];
+
+  for (const course of catalog.all()) {
+    if (results.length >= limit) break;
+    if (wanted && !wanted.has(course.code)) continue;
+    const result = await generateClassroomContent(config, catalog, course, fetcher);
+    results.push({ code: course.code, started: result.started, note: result.note });
+  }
+
+  return {
+    results,
+    started: results.filter((entry) => entry.started).length,
+    skipped: results.filter((entry) => !entry.started).length,
+  };
+}
+
 /**
  * The same thing, detached: a save returns the page instead of waiting on the
  * generator. The classroom is recorded on the course when it starts, and the

@@ -134,6 +134,37 @@ describe("classroom sign-in", () => {
   });
 });
 
+describe("classroom host gateway", () => {
+  it("refuses the classroom without the registrar's cookie", async () => {
+    const response = await fetch(`${stack.bridge.url}/`);
+    assert.equal(response.status, 401);
+    assert.match(await response.text(), /opens from the registrar/);
+  });
+
+  it("serves OpenMAIC to a request holding a signed classroom token", async () => {
+    const signedIn = await post(
+      `${stack.bridge.url}/v1/sso/classroom`,
+      { learnerId: LEARNER_ID, courseKey: COURSE_KEY },
+      service(),
+    );
+    assert.equal(signedIn.status, 200);
+    const token = (signedIn.body as { token: string }).token;
+
+    const response = await fetch(`${stack.bridge.url}/classroom/stage_xyz`, {
+      headers: { cookie: `atheniq_classroom=${encodeURIComponent(token)}` },
+    });
+    assert.equal(response.status, 200);
+    assert.equal((await response.json() as { page: string }).page, "classroom");
+  });
+
+  it("rejects a forged classroom cookie", async () => {
+    const response = await fetch(`${stack.bridge.url}/`, {
+      headers: { cookie: "atheniq_classroom=not-a-token" },
+    });
+    assert.equal(response.status, 401);
+  });
+});
+
 describe("classroom generation", () => {
   it("starts the classroom as the learner and records the job", async () => {
     const before = stack.openmaic.calls.length;
@@ -578,6 +609,52 @@ describe("partial failure and retry", () => {
     } finally {
       await flaky.cleanup();
       await flaky.bridge.close();
+    }
+  });
+});
+
+describe("LMS client credentials", () => {
+  it("mints a bearer and writes the completion to the course block", async () => {
+    const minted = await startStack({
+      withLmsCredentials: false,
+      env: {
+        LMS_CLIENT_ID: "bridge-client",
+        LMS_CLIENT_SECRET: "bridge-secret",
+        LMS_GRADE_USAGE_ID: "",
+      },
+    });
+    try {
+      const created = await post(
+        `${minted.bridge.url}/v1/classrooms`,
+        { courseKey: COURSE_KEY, learnerId: LEARNER_ID, lmsUsername: "ada", requirement: "Binary search." },
+        { authorization: `Bearer ${minted.serviceToken}` },
+      );
+      const classroomId = (created.body as { classroomId: string }).classroomId;
+      const payload = { classroomId, courseKey: COURSE_KEY, learnerId: LEARNER_ID, score: 7, maxScore: 10 };
+      const request = signed(payload);
+      const timestamp = request.headers["x-atheniq-timestamp"] as string;
+      const reply = await rawPost(minted.bridge.url, "/v1/completions", request.raw, {
+        ...request.headers,
+        "x-atheniq-signature": signHookBody(minted.hookSecret, timestamp, request.raw),
+      });
+      assert.equal(reply.status, 200);
+      const steps = (reply.body as { steps: { step: string; status: string }[] }).steps;
+      assert.equal(steps.find((step) => step.step === "lms-completion")?.status, "ok");
+
+      const tokenCall = minted.lms.calls.find((call) => call.path === "/oauth2/access_token");
+      assert.ok(tokenCall, "the bridge minted its own LMS token");
+      assert.match(String(tokenCall.body), /grant_type=client_credentials/);
+
+      const completion = minted.lms.calls.find((call) =>
+        call.path.startsWith("/api/completion/v1/completion-batch"),
+      );
+      assert.equal(completion?.headers.authorization, "Bearer minted-token");
+      assert.deepEqual((completion?.body as { blocks: Record<string, number> }).blocks, {
+        "block-v1:InnotelLabs+CS101+2026F+type@course+block@course": 1,
+      });
+    } finally {
+      await minted.cleanup();
+      await minted.bridge.close();
     }
   });
 });

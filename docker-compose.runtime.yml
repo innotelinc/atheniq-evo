@@ -5,7 +5,7 @@
 # deploy must run exactly the image that is live, not whatever the branch has
 # grown since:
 #
-#   registry.innotel.tech/atheniq-institution:evo-20261209
+#   registry.innotel.tech/atheniq-institution:evo-20261209b
 #
 # Nginx Proxy Manager fronts host port 8098 (see docker-compose.coolify.yml and
 # deploy/coolify/README.md). The hostname still decides the surface, so
@@ -24,7 +24,7 @@ services:
       - institution-data:/data
 
   institution:
-    image: registry.innotel.tech/atheniq-institution:evo-20261209
+    image: registry.innotel.tech/atheniq-institution:evo-20261209b
     restart: unless-stopped
     depends_on:
       data-init:
@@ -60,6 +60,9 @@ services:
       ATHENIQ_BRIDGE_SERVICE_TOKEN: ${ATHENIQ_BRIDGE_SERVICE_TOKEN:-}
       OPENMAIC_PUBLIC_URL: ${OPENMAIC_PUBLIC_URL:-}
       OPENMAIC_GENERATE_URL: ${OPENMAIC_GENERATE_URL:-}
+      # The parent domain shared with the classroom host, so the HttpOnly
+      # classroom cookie crosses into the iframe.
+      ATHENIQ_CLASSROOM_COOKIE_DOMAIN: ${ATHENIQ_CLASSROOM_COOKIE_DOMAIN:-}
     expose:
       - "8080"
     ports:

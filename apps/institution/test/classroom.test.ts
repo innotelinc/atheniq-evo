@@ -11,6 +11,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { Catalog } from "../src/catalog.ts";
 import {
+  backfillClassrooms,
   canGenerate,
   classroomRequirement,
   generateClassroomContent,
@@ -124,6 +125,31 @@ test("a refusal is reported and the course keeps the classroom it had", async ()
   assert.match(result.note, /502/);
   assert.equal(catalog.byCode("AI101")?.classroom, undefined);
   assert.equal(openmaic.calls.length, 0);
+});
+
+test("a backfill gives every course without a room one, and a second run skips them", async () => {
+  const catalog = Catalog.inMemory();
+  const openmaic = fakeOpenmaic();
+
+  const first = await backfillClassrooms(config(), catalog, {}, openmaic.fetcher);
+  assert.equal(first.started, first.results.length);
+  assert.ok(first.started >= 2);
+  assert.equal(first.results.filter((entry) => entry.started).length, openmaic.calls.length);
+  assert.ok(catalog.all().every((course) => course.classroom?.classroomId));
+
+  const second = await backfillClassrooms(config(), catalog, {}, openmaic.fetcher);
+  assert.equal(second.started, 0);
+  assert.equal(second.skipped, first.results.length);
+  assert.equal(openmaic.calls.length, first.started, "nothing was generated twice");
+});
+
+test("a backfill can be limited to named courses", async () => {
+  const catalog = Catalog.inMemory();
+  const openmaic = fakeOpenmaic();
+  const result = await backfillClassrooms(config(), catalog, { codes: ["ai101"] }, openmaic.fetcher);
+  assert.deepEqual(result.results.map((entry) => entry.code), ["AI101"]);
+  assert.equal(result.started, 1);
+  assert.equal(catalog.byCode("AI102")?.classroom, undefined);
 });
 
 test("with no generator configured nothing is started", async () => {

@@ -168,7 +168,7 @@ export function index(
       }
 
       ${
-        sync.unexpected.length > 0 || sync.excluded.length > 0
+        sync.unexpected.length > 0
           ? `<div class="section-head mt-12">
               <div><p class="eyebrow">Drift</p><h2>Served by the LMS, absent here.</h2></div>
               <div class="section-head__aside"><p>These courses exist at ${esc(ctx.lmsUrl || "the LMS")} and are not in the Institute's catalog. Import one to bring it under management, or record the set as outside the catalog — a recorded decision is kept and stops being re-raised.</p></div>

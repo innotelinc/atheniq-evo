@@ -12,7 +12,7 @@
  */
 
 import { type CatalogCourse, type CourseInput } from "./catalog.ts";
-import { generateInBackground } from "./classroom.ts";
+import { backfillClassrooms, generateInBackground } from "./classroom.ts";
 import type { InstitutionConfig } from "./config.ts";
 import { fetchLmsCatalog } from "./sync.ts";
 import type { Registry } from "./registry.ts";
@@ -221,6 +221,20 @@ export async function adminCall(
     }
     const decision = catalog.decide({ pending, external, by: str(data.by, 120) ?? "staff" });
     return json(200, { ok: true, decision, sync: catalog.syncState() });
+  }
+
+  if (method === "POST" && path === "/api/admin/classrooms/backfill") {
+    const codes = Array.isArray(data.codes)
+      ? data.codes.filter((value): value is string => typeof value === "string")
+      : undefined;
+    const limit = num(data.limit);
+    const result = await backfillClassrooms(
+      deps.config,
+      catalog,
+      { ...(codes && codes.length > 0 ? { codes } : {}), ...(limit ? { limit } : {}) },
+      deps.fetcher,
+    );
+    return json(200, { ok: true, ...result });
   }
 
   const courseMatch = /^\/api\/admin\/courses\/([^/]+)(\/[a-z]+)?$/.exec(path);

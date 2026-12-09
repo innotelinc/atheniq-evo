@@ -279,6 +279,8 @@ async function runSteps(
     baseUrl: deps.config.lms.baseUrl,
     token: deps.config.lms.token,
     gradeUsageId: deps.config.lms.gradeUsageId,
+    clientId: deps.config.lms.clientId,
+    clientSecret: deps.config.lms.clientSecret,
     fetcher: deps.fetcher,
     userMap: deps.lmsUserMap,
     usernameMap: deps.lmsUsernameMap,

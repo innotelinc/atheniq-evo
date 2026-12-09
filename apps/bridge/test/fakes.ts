@@ -99,6 +99,11 @@ export async function startStack(options: StackOptions = {}): Promise<Stack> {
 
   const openmaic = await fakeServer((call) => {
     if (call.path === "/api/health") return { status: 200, body: { ok: true } };
+    // The classroom host the bridge fronts: `/` is what an authenticated
+    // iframe asks for once the token is accepted.
+    if (call.path === "/" || call.path.startsWith("/classroom/")) {
+      return { status: 200, body: { ok: true, page: "classroom" } };
+    }
     if (call.path === "/api/generate-classroom") {
       return { status: 202, body: { success: true, data: { id: "job_abc", stageId: "stage_xyz" } } };
     }
@@ -106,6 +111,9 @@ export async function startStack(options: StackOptions = {}): Promise<Stack> {
   });
 
   const lms = await fakeServer((call) => {
+    if (call.path === "/oauth2/access_token") {
+      return { status: 200, body: { access_token: "minted-token", expires_in: 3600, token_type: "Bearer" } };
+    }
     if (call.path.startsWith("/api/completion/v1/completion-batch")) {
       return { status: 200, body: { detail: "ok" } };
     }

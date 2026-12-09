@@ -15,6 +15,9 @@ export interface UpstreamConfig {
 export interface LmsConfig extends UpstreamConfig {
   /** The `usage_id` the AI-classroom grade is written to, e.g. a graded sequential. */
   gradeUsageId: string;
+  /** OAuth2 client the bridge mints its own LMS bearer from, when no token is set. */
+  clientId: string;
+  clientSecret: string;
   /** Resolve a username to the numeric id the gradebook API needs. */
   accountLookup: boolean;
 }
@@ -47,6 +50,8 @@ export interface Config {
   dataDir: string;
   tokenTtlSeconds: number;
   classroomCookieDomain: string;
+  /** The registrar origin allowed to frame the proxied classroom. */
+  frameAncestor: string;
   openmaic: UpstreamConfig;
   lms: LmsConfig;
   console: UpstreamConfig;
@@ -119,6 +124,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     dataDir: read(env, "BRIDGE_DATA_DIR", "data"),
     tokenTtlSeconds: integer(env, "BRIDGE_TOKEN_TTL_SECONDS", 900),
     classroomCookieDomain: read(env, "CLASSROOM_COOKIE_DOMAIN"),
+    frameAncestor: read(env, "BRIDGE_FRAME_ANCESTOR", "https://registrar.atheniq.institute"),
     openmaic: {
       baseUrl: url(env, "OPENMAIC_BASE_URL", "http://localhost:3000"),
       token: "",
@@ -127,6 +133,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
       baseUrl: url(env, "LMS_BASE_URL"),
       token: read(env, "LMS_API_TOKEN"),
       gradeUsageId,
+      clientId: read(env, "LMS_CLIENT_ID"),
+      clientSecret: read(env, "LMS_CLIENT_SECRET"),
       accountLookup: read(env, "LMS_ACCOUNT_LOOKUP", "true") !== "false",
     },
     console: {
@@ -160,6 +168,7 @@ export function describeConfig(config: Config): Record<string, string | number |
     openmaic: config.openmaic.baseUrl,
     lms: config.lms.baseUrl || "not configured",
     lmsGradeUsageId: config.lms.gradeUsageId || "not configured",
+    lmsClientCredentials: Boolean(config.lms.clientId && config.lms.clientSecret),
     console: config.console.baseUrl || "not configured",
     omniroute: config.omniroute.baseUrl || "not configured",
     omnirouteModel: config.omniroute.model,

@@ -220,14 +220,24 @@ On the real hosts that pair is:
 `classroom.atheniq.institute` is under the same registrable domain as the
 registrar, which is why the cookie works there: set
 `ATHENIQ_CLASSROOM_COOKIE_DOMAIN=.atheniq.institute`, `COOKIE_SECURE=true` and
-`OPENMAIC_PUBLIC_URL=https://classroom.atheniq.institute` on the institution, and
-the same `BRIDGE_JWT_SECRET` as `ATHENIQ_BRIDGE_JWT_SECRET` on OpenMAIC. The
-classroom host in use today, `class.atheniq.courses`, is a different registrable
-domain and sits behind Authentik; a cookie set by the registrar cannot reach it,
-so it cannot serve this embed.
+`OPENMAIC_PUBLIC_URL=https://classroom.atheniq.institute` on the institution.
+The host is served **by the bridge**, not by OpenMAIC directly: the edge sends
+`classroom.atheniq.institute` to `192.168.1.59:8787`, and the bridge verifies the
+`atheniq_classroom` token before proxying to OpenMAIC on its private network.
+That is deliberate — OpenMAIC runs as one owner, so publishing its own port
+would hand every generated classroom to anyone with the address. The proxy also
+rewrites `frame-ancestors` to name the registrar, since OpenMAIC's build-time
+policy does not.
+
+The earlier host, `class.atheniq.courses`, is a different registrable domain and
+sits behind Authentik; a cookie set by the registrar cannot reach it, and its
+single sign-on redirect list does not include an `atheniq.institute` name, so it
+cannot serve this embed. It remains the LMS-facing classroom host.
 
 Proof, in order: sign in at the registrar, open a course's **AI classroom**,
 press **Start classroom** (the bridge creates it), then **Sign in to classroom**.
+The iframe then loads `https://classroom.atheniq.institute/classroom/<stage>`
+through the bridge's gateway, which is the only route into OpenMAIC.
 `docs/cutover.md` has the same proof as commands for both real hosts.
 The response sets `atheniq_classroom` with `Domain=.atheniq.institute; Secure;
 HttpOnly; SameSite=Lax`, and the iframe at `classroom.atheniq.institute` renders
@@ -236,6 +246,21 @@ generator has named a stage, the page embeds the classroom host itself — the s
 signed-in owner's library — so the cookie is exercised before a stage exists. A sign-in
 wall inside the frame means the cookie did not cross: compare the two hostnames,
 the cookie's `Domain`, and that both are HTTPS.
+
+### Backfilling classrooms
+
+A catalog that predates generation has courses with no room. The machine API
+ows that repair:
+
+```sh
+curl -sS -X POST https://registrar.atheniq.institute/api/admin/classrooms/backfill \
+  -H "Authorization: Bearer $ATHENIQ_ADMIN_TOKEN" -H 'content-type: application/json' \
+  -d '{}'
+```
+
+It walks the catalog in code order and starts a room for every course whose
+stored requirement digest does not match, one at a time; a second call is a
+no-op. `{"codes":["AI101"]}` narrows it and `{"limit":5}` bounds one run.
 
 ## Accounts and the `@MAIL_DOMAIN` address
 
@@ -379,7 +404,7 @@ registrar.atheniq.institute {
 }
 
 classroom.atheniq.institute {
-  reverse_proxy openmaic:3000
+  reverse_proxy 192.168.1.59:8787
 }
 ```
 
@@ -391,10 +416,10 @@ registrar host; if its own UI needs one, give it a separate name such as
 
 OpenMAIC also refuses framing it was not built to allow: without
 `ALLOWED_FRAME_ANCESTORS=https://registrar.atheniq.institute` its build-time CSP
-says `frame-ancestors 'self'` and sends `X-Frame-Options: SAMEORIGIN`, so the
-registrar's iframe is blocked however correct the cookie is. Compose passes
-`OPENMAIC_FRAME_ANCESTORS` as that build argument, and a restart does not change
-it — the image has to be rebuilt.
+says `frame-ancestors 'self'` and sends `X-Frame-Options: SAMEORIGIN`. The bridge
+gateway corrects both in flight (`BRIDGE_FRAME_ANCESTOR`), so the embed works
+without rebuilding OpenMAIC; a direct host that bypasses the bridge would still
+need the build argument.
 
 The ordered version of this cutover — the DNS records, the two vhosts, the ports
 the edge forwards to, and how each step is proven — is `docs/cutover.md`.
