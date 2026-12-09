@@ -613,6 +613,66 @@ describe("partial failure and retry", () => {
   });
 });
 
+describe("optional upstreams", () => {
+  it("finishes when the LMS is written and the console is not deployed", async () => {
+    const minimal = await startStack({ env: { CONSOLE_BASE_URL: "" } });
+    try {
+      const created = await post(
+        `${minimal.bridge.url}/v1/classrooms`,
+        { courseKey: COURSE_KEY, learnerId: LEARNER_ID, lmsUsername: "ada", requirement: "Binary search." },
+        { authorization: `Bearer ${minimal.serviceToken}` },
+      );
+      const classroomId = (created.body as { classroomId: string }).classroomId;
+      const payload = { classroomId, courseKey: COURSE_KEY, learnerId: LEARNER_ID, score: 9, maxScore: 10 };
+      const request = signed(payload);
+      const timestamp = request.headers["x-atheniq-timestamp"] as string;
+      const reply = await rawPost(minimal.bridge.url, "/v1/completions", request.raw, {
+        ...request.headers,
+        "x-atheniq-signature": signHookBody(minimal.hookSecret, timestamp, request.raw),
+      });
+      assert.equal(reply.status, 200);
+      const completionId = (reply.body as { completionId: string }).completionId;
+      const stored = minimal.ledger.snapshot().completions.find((item) => item.id === completionId);
+      assert.equal(stored?.status, "complete");
+      assert.equal(
+        stored?.steps.find((step) => step.step === "console-completion")?.status,
+        "not_configured",
+      );
+    } finally {
+      await minimal.cleanup();
+      await minimal.bridge.close();
+    }
+  });
+
+  it("stays partial when the LMS itself was never written", async () => {
+    const offline = await startStack({ withLmsCredentials: false, env: { LMS_BASE_URL: "" } });
+    try {
+      const created = await post(
+        `${offline.bridge.url}/v1/classrooms`,
+        { courseKey: COURSE_KEY, learnerId: LEARNER_ID, lmsUsername: "ada", requirement: "Binary search." },
+        { authorization: `Bearer ${offline.serviceToken}` },
+      );
+      const classroomId = (created.body as { classroomId: string }).classroomId;
+      const payload = { classroomId, courseKey: COURSE_KEY, learnerId: LEARNER_ID };
+      const request = signed(payload);
+      const timestamp = request.headers["x-atheniq-timestamp"] as string;
+      const reply = await rawPost(offline.bridge.url, "/v1/completions", request.raw, {
+        ...request.headers,
+        "x-atheniq-signature": signHookBody(offline.hookSecret, timestamp, request.raw),
+      });
+      assert.equal(reply.status, 200);
+      const stored = offline.ledger
+        .snapshot()
+        .completions.find((item) => item.id === (reply.body as { completionId: string }).completionId);
+      assert.equal(stored?.status, "partial");
+      assert.equal(stored?.steps.find((step) => step.step === "lms-completion")?.status, "not_configured");
+    } finally {
+      await offline.cleanup();
+      await offline.bridge.close();
+    }
+  });
+});
+
 describe("LMS client credentials", () => {
   it("mints a bearer and writes the completion to the course block", async () => {
     const minted = await startStack({

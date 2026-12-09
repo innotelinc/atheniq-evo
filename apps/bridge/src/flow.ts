@@ -245,9 +245,25 @@ function isFinished(step: StepResult | undefined): boolean {
   return step?.status === "ok" || step?.status === "skipped";
 }
 
+/**
+ * A completion is only as unfinished as its required steps.
+ *
+ * Writing the LMS completion is the point of the fan-out, so a bridge that
+ * cannot do it has work outstanding. The console and the credential are
+ * optional upstreams: an estate that runs the classroom and the LMS without
+ * them has not failed to deliver anything, and treating their absence as a
+ * partial completion would retry and alert forever over a service that was
+ * never deployed.
+ */
+const REQUIRED_STEPS = new Set<StepResult["step"]>(["lms-completion"]);
+
 function finalStatus(steps: StepResult[]): CompletionRecord["status"] {
-  if (steps.some((step) => step.status === "failed" || step.status === "not_configured")) return "partial";
-  return "complete";
+  const unfinished = steps.some(
+    (step) =>
+      step.status === "failed" ||
+      (step.status === "not_configured" && REQUIRED_STEPS.has(step.step)),
+  );
+  return unfinished ? "partial" : "complete";
 }
 
 interface StepRun {
