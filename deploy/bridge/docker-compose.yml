@@ -22,7 +22,7 @@ services:
     build:
       context: .
       dockerfile: apps/bridge/Dockerfile
-    image: atheniq-bridge:evo-20261209c
+    image: atheniq-bridge:evo-20261209e
     restart: unless-stopped
     env_file: bridge.env
     environment:
