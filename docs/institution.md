@@ -184,12 +184,26 @@ atheniq-lms-publish.service` runs it once; `journalctl -u` shows each creation
 and rename. Deleting a course in the registrar does **not** delete it from the
 LMS: retiring taught courseware is a Studio decision, not a catalog edit.
 
-### The embedded classroom
+### The AI classroom follows the catalog
 
-A course's **AI classroom** page starts (once) and embeds an OpenMAIC classroom
-for that course, signed with a 15-minute instructor token issued by the bridge.
-It needs `ATHENIQ_BRIDGE_URL`, `ATHENIQ_BRIDGE_SERVICE_TOKEN` and
-`OPENMAIC_PUBLIC_URL`; without them the page says embedding is not configured.
+A course is the classroom's brief. Saving it — creating one, editing its title,
+summary or outcomes, accepting an AI draft, importing an LMS course — starts an
+OpenMAIC generation job from what was just saved, through the bridge's
+`POST /v1/classrooms` (or `OPENMAIC_GENERATE_URL` when no bridge is configured).
+The job is started after the response, so a registrar never waits on the
+generator, and the result is recorded on the course as its classroom.
+
+A save that changes nothing the generator reads (a seat count, a status) keeps
+the room it has: the classroom reference carries a digest of the requirement it
+was built from. An archived course is not regenerated. If the generator refuses,
+the course is still saved and the reason is logged; the page keeps the last
+classroom it had.
+
+A course's **AI classroom** page embeds that classroom, signed with a 15-minute
+instructor token issued by the bridge. It needs `ATHENIQ_BRIDGE_URL`,
+`ATHENIQ_BRIDGE_SERVICE_TOKEN` and `OPENMAIC_PUBLIC_URL`; without them the page
+says embedding is not configured (generation needs the bridge pair, not the
+public origin).
 For the iframe to carry the HttpOnly `atheniq_classroom` cookie, the console and
 OpenMAIC must be same-site: set `ATHENIQ_CLASSROOM_COOKIE_DOMAIN` to the shared
 parent domain in production (or run both on the same host in development). The
@@ -201,7 +215,7 @@ On the real hosts that pair is:
 | --- | --- | --- |
 | Console | `registrar.atheniq.institute` | this service, port 8080 |
 | Classroom | `classroom.atheniq.institute` | OpenMAIC, reached by the browser |
-| Bridge | internal (`http://bridge:8787`) | never published; the console calls it server-side |
+| Bridge | internal (`http://192.168.1.59:8787`) | the console calls it server-side; only the service token is a way in |
 
 `classroom.atheniq.institute` is under the same registrable domain as the
 registrar, which is why the cookie works there: set

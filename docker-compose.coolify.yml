@@ -62,6 +62,13 @@ services:
       # link instead of pointing at a host that does not answer.
       CONSOLE_BASE_URL: ${CONSOLE_BASE_URL:-}
       CREDENTIAL_VERIFY_URL: ${CREDENTIAL_VERIFY_URL:-}
+      # The classroom. Saving a course starts the generation through the bridge;
+      # with neither set the course record is still written and the page says the
+      # classroom is not connected.
+      ATHENIQ_BRIDGE_URL: ${ATHENIQ_BRIDGE_URL:-}
+      ATHENIQ_BRIDGE_SERVICE_TOKEN: ${ATHENIQ_BRIDGE_SERVICE_TOKEN:-}
+      OPENMAIC_PUBLIC_URL: ${OPENMAIC_PUBLIC_URL:-}
+      OPENMAIC_GENERATE_URL: ${OPENMAIC_GENERATE_URL:-}
     expose:
       - "8080"
     ports:

@@ -5,7 +5,7 @@
 # deploy must run exactly the image that is live, not whatever the branch has
 # grown since:
 #
-#   registry.innotel.tech/atheniq-institution:evo-20261207
+#   registry.innotel.tech/atheniq-institution:evo-20261209
 #
 # Nginx Proxy Manager fronts host port 8098 (see docker-compose.coolify.yml and
 # deploy/coolify/README.md). The hostname still decides the surface, so
@@ -24,7 +24,7 @@ services:
       - institution-data:/data
 
   institution:
-    image: registry.innotel.tech/atheniq-institution:evo-20261207
+    image: registry.innotel.tech/atheniq-institution:evo-20261209
     restart: unless-stopped
     depends_on:
       data-init:
@@ -53,6 +53,13 @@ services:
       # reads. Both are optional; unset disables the surface rather than failing.
       ATHENIQ_ADMIN_TOKEN: ${ATHENIQ_ADMIN_TOKEN:-}
       LMS_BASE_URL: ${LMS_BASE_URL:-}
+      # The classroom: the bridge starts the generation, and this origin is what
+      # the browser embeds. Unset means the course editor says so instead of
+      # rendering an empty frame, and a save still writes the record.
+      ATHENIQ_BRIDGE_URL: ${ATHENIQ_BRIDGE_URL:-}
+      ATHENIQ_BRIDGE_SERVICE_TOKEN: ${ATHENIQ_BRIDGE_SERVICE_TOKEN:-}
+      OPENMAIC_PUBLIC_URL: ${OPENMAIC_PUBLIC_URL:-}
+      OPENMAIC_GENERATE_URL: ${OPENMAIC_GENERATE_URL:-}
     expose:
       - "8080"
     ports:
