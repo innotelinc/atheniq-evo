@@ -1,0 +1,25 @@
+# The classroom's own voice server, beside OpenMAIC on its network.
+#
+# Kept out of the OpenMAIC compose file so their deployment stays untouched:
+# this file joins the network their project already has. Run it with
+#   cd deploy/speech && docker compose -p openmaic-speech up -d --build
+#
+# OpenMAIC reaches it as http://atheniq-speech:5050/v1 (the local-tts provider
+# in its openmaic.yml). speech.env is its key file: copy speech.env.example and
+# fill it in, or run without one and the server renders on Piper alone.
+services:
+  speech:
+    build: .
+    image: atheniq-speech:1
+    container_name: atheniq-speech
+    restart: unless-stopped
+    # The hosted voice's key, kept beside this file with 0600 rather than in it.
+    env_file:
+      - speech.env
+    networks:
+      - classroom
+
+networks:
+  classroom:
+    external: true
+    name: openmaic_default

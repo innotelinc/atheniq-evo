@@ -260,15 +260,21 @@ that both are HTTPS.
 OpenMAIC renders each scene's narration through the speech slot in its
 deployment file (`openmaic.yml`), not through a workspace setting: a custom
 speech endpoint is a deployment-layer choice by design. This estate points that
-slot at `local-tts` (`preset: openai-tts`, `tts-1`) on the voice server that
-runs beside OpenMAIC at `services/speech` — Piper on the same CPU, answering the
-OpenAI `audio/speech` shape and returning WAV. There is no vendor key and no
-quota to spend, which is what let the paused backfill runs finish: the Gemini
-key they were using had exhausted its day's TTS allowance.
+slot at `local-tts` (`preset: openai-tts`, `tts-1`) on the voice server in
+`deploy/speech`, answering the OpenAI `audio/speech` shape. It renders with
+Deepgram Aura when `DEEPGRAM_API_KEY` is set (MP3, the better voice) and falls
+back to Piper on the same CPU (WAV, unbilled) whenever Aura refuses — an outage
+or a spent balance cannot stop a classroom mid-narration. That fallback is why
+the paused backfill runs could finish at all: the Gemini key they had been using
+was on a project with a 100-request daily TTS cap, which a single classroom
+exhausts on its own.
 
 ```sh
-cd /home/tutor/atheniq/services/speech && docker compose -p openmaic-speech up -d --build
+cd deploy/speech && docker compose -p openmaic-speech up -d --build
 ```
+
+The key lives in `speech.env` beside that file (mode 0600, not in git); the only
+key in it today is Deepgram's.
 
 The service joins OpenMAIC's network as `atheniq-speech:5050`, so the slot's
 `baseUrl` is `http://atheniq-speech:5050/v1`. Changing the voice or the engine is
