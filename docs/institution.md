@@ -277,11 +277,52 @@ The key lives in `speech.env` beside that file (mode 0600, not in git); the only
 key in it today is Deepgram's.
 
 The service joins OpenMAIC's network as `atheniq-speech:5050`, so the slot's
-`baseUrl` is `http://atheniq-speech:5050/v1`. Changing the voice or the engine is
-an edit to that image plus a restart; `openmaic.yml` needs a container recreate
+`baseUrl` is `http://atheniq-speech:5050/v1`. Changing the engine is an edit to
+that image plus a restart; `openmaic.yml` needs a container recreate
 (`docker compose up -d --force-recreate openmaic`) because it is read once at
-startup. A run that paused before this was in place resumes where it stopped, so
-narration already rendered keeps the voice it was made with.
+startup.
+
+#### Voices
+
+A classroom asks for one of the OpenAI voice names (`alloy`, `onyx`, …), so the
+server translates that into an Aura model: one endpoint can speak in several
+voices, and the deployment chooses between them by naming a different voice in
+its speech slot.
+
+| Voice | Aura model |
+| --- | --- |
+| `alloy` (the default) | `aura-2-thalia-en` |
+| `echo` | `aura-2-orpheus-en` |
+| `fable` | `aura-2-andromeda-en` |
+| `onyx` | `aura-2-arcas-en` |
+| `nova` | `aura-2-helena-en` |
+| `shimmer` | `aura-2-cora-en` |
+
+`DEEPGRAM_VOICES` extends or overrides the table (`alloy=aura-2-zeus-en,…`),
+`DEEPGRAM_MODEL` is what an unknown or absent name falls back to, and an id that
+is already an `aura-…` name is used as it stands. `/health` lists the table in
+force, and every clip's response carries `x-speech-voice` with the model that
+spoke it, so a voice change is confirmable rather than assumed.
+
+A voice is a *deployment* choice, not a per-course one: the classroom's job
+endpoint takes a requirement, and a run's own voice preference is not something
+it accepts. Two programs narrating in different voices therefore means two
+speech deployments, not a setting in the catalog.
+
+#### Re-voicing a room
+
+A run that paused before the voice changed keeps the clips it had. `revoice.py`
+beside the service re-renders those clips: it finds the stage's clips that are
+not in the current format, reads the line each one speaks from the stage's own
+scenes, renders it again through the service, and repoints the asset at the new
+bytes. Clip ids do not change, so no scene, outline or classroom link moves, and
+the affected rows are copied to `asset_entries_revoice_backup` and
+`asset_blobs_revoice_backup` first.
+
+```sh
+python3 revoice.py --stage stage-3vFVj-6AMR2M            # what it would do
+python3 revoice.py --stage stage-3vFVj-6AMR2M --apply    # do it
+```
 
 ### Backfilling classrooms
 

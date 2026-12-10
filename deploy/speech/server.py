@@ -12,6 +12,11 @@ Two backends render behind that one shape:
 
 Deepgram is preferred because the voice is better; Piper is the fallback so a
 Deepgram outage or a spent balance cannot stop a classroom mid-narration.
+
+A request names its voice in the OpenAI vocabulary (`alloy`, `onyx`, …), so the
+server translates that to an Aura model: one endpoint can speak in several
+voices, and the deployment picks between them by naming a different voice.
+`DEEPGRAM_VOICES` overrides or extends the built-in table.
 """
 
 import json
@@ -32,11 +37,43 @@ DEEPGRAM_API_KEY = os.environ.get("DEEPGRAM_API_KEY", "").strip()
 DEEPGRAM_MODEL = os.environ.get("DEEPGRAM_MODEL", "aura-2-thalia-en").strip()
 BACKEND = os.environ.get("SPEECH_BACKEND", "deepgram" if DEEPGRAM_API_KEY else "piper").strip()
 
+# What a tts-1 request's voice means here. The classroom always asks for one of
+# these, so the voice a run narrates in is chosen in the deployment's speech slot.
+DEFAULT_VOICES = {
+    "alloy": "aura-2-thalia-en",
+    "echo": "aura-2-orpheus-en",
+    "fable": "aura-2-andromeda-en",
+    "onyx": "aura-2-arcas-en",
+    "nova": "aura-2-helena-en",
+    "shimmer": "aura-2-cora-en",
+}
 
-def render_deepgram(text):
+
+def voice_map():
+    """The built-in table, with `DEEPGRAM_VOICES=alloy=…,onyx=…` laid over it."""
+    mapping = dict(DEFAULT_VOICES)
+    for pair in os.environ.get("DEEPGRAM_VOICES", "").split(","):
+        name, _, model = pair.partition("=")
+        if name.strip() and model.strip():
+            mapping[name.strip()] = model.strip()
+    return mapping
+
+
+VOICES = voice_map()
+
+
+def model_for(voice):
+    """The Aura model a request's voice names: an Aura id, a table entry, else the default."""
+    wanted = (voice or "").strip()
+    if wanted.startswith("aura-"):
+        return wanted
+    return VOICES.get(wanted, DEEPGRAM_MODEL)
+
+
+def render_deepgram(text, model=DEEPGRAM_MODEL):
     """One Aura request. Raises on any refusal so the caller can fall back."""
     request = urllib.request.Request(
-        f"https://api.deepgram.com/v1/speak?model={DEEPGRAM_MODEL}",
+        f"https://api.deepgram.com/v1/speak?model={model}",
         data=json.dumps({"text": text}).encode("utf-8"),
         headers={
             "Authorization": f"Token {DEEPGRAM_API_KEY}",
@@ -69,17 +106,18 @@ def render_piper(text):
             pass
 
 
-def synthesize(text):
-    """Deepgram first, Piper if it refuses; returns (audio, content_type, engine)."""
+def synthesize(text, voice=None):
+    """Deepgram first, Piper if it refuses; returns (audio, content_type, engine, voice)."""
+    model = model_for(voice)
     if BACKEND == "deepgram" and DEEPGRAM_API_KEY:
         try:
-            audio, content_type = render_deepgram(text)
-            return audio, content_type, "deepgram"
+            audio, content_type = render_deepgram(text, model)
+            return audio, content_type, "deepgram", model
         except (urllib.error.URLError, urllib.error.HTTPError, TimeoutError, OSError) as error:
             note = getattr(error, "reason", None) or error
             print(f"deepgram refused ({note}); using piper", flush=True)
     audio, content_type = render_piper(text)
-    return audio, content_type, "piper"
+    return audio, content_type, "piper", model
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -105,6 +143,7 @@ class Handler(BaseHTTPRequestHandler):
                     "backend": BACKEND,
                     "deepgram": bool(DEEPGRAM_API_KEY),
                     "model": DEEPGRAM_MODEL if BACKEND == "deepgram" else MODEL,
+                    "voices": VOICES if BACKEND == "deepgram" else {},
                 },
             )
         if self.path.startswith("/v1/models"):
@@ -132,7 +171,7 @@ class Handler(BaseHTTPRequestHandler):
             )
 
         try:
-            audio, content_type, engine = synthesize(text)
+            audio, content_type, engine, voice = synthesize(text, body.get("voice"))
         except subprocess.TimeoutExpired:
             return self.send_json(504, {"error": {"message": "synthesis timed out"}})
         except Exception as error:
@@ -141,6 +180,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(200)
         self.send_header("content-type", content_type)
         self.send_header("x-speech-engine", engine)
+        self.send_header("x-speech-voice", voice)
         self.send_header("content-length", str(len(audio)))
         self.end_headers()
         self.wfile.write(audio)
