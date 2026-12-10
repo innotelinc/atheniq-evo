@@ -4,6 +4,7 @@
     "gate": "verify",
     "builtAt": "2026-12-10T00:19:08.612Z",
     "tests": 198,
+    "sources": "sha256:c1c9abc8d1c37da7e483c6f9d1274de376f596606517b6b2ee2ae2350efc721d",
     "pins": {
       "openedx-platform": "95c06cc1febe1038e501ff39c562630f5fb43a53",
       "OpenMAIC": "16f92e9ca2e4d704a95e98cb754a042243af643c",
