@@ -41,7 +41,7 @@ import {
   type RetryState,
 } from "./ledger.ts";
 import { enrollInCourse, lmsCompletionStep, lmsConfigured, lmsGradeStep } from "./clients/lms.ts";
-import { readRunStage, startClassroom } from "./clients/openmaic.ts";
+import { readRun, startClassroom } from "./clients/openmaic.ts";
 import { completeEnrollment, issueCredential } from "./clients/console.ts";
 import type { Fetcher } from "./http.ts";
 
@@ -180,6 +180,13 @@ export async function createClassroom(
 export type ClassroomDetail = Omit<ClassroomRecord, "stageId"> & {
   /** The stage OpenMAIC has named, or null while the run is still only a job. */
   stageId: string | null;
+  /**
+   * What the run is doing (`generating`, `paused`, `completed`, …), or null
+   * when OpenMAIC could not be asked. A paused run is what a course waiting
+   * for its classroom usually is, and staff cannot tell it from a slow one
+   * unless the console says so.
+   */
+  runState: string | null;
 };
 
 /**
@@ -195,12 +202,17 @@ export async function classroomDetails(deps: FlowDeps, id: string): Promise<Clas
   if (!record) throw new FlowError(404, "NOT_FOUND", "No such classroom.");
 
   let stageId = record.stageId ?? null;
-  if (!stageId && record.jobId) {
-    stageId = await readRunStage(
+  let runState: string | null = null;
+  if (record.jobId) {
+    // Asked on every read, not only while the stage is missing: a room that is
+    // being written and one the generator paused look identical without it.
+    const run = await readRun(
       { baseUrl: deps.config.openmaic.baseUrl, fetcher: deps.fetcher },
       { token: mintFor(deps, record, {}), runId: record.jobId },
     );
-    if (stageId) {
+    runState = run?.state ?? null;
+    if (!stageId && run?.stageId) {
+      stageId = run.stageId;
       await deps.ledger.update((data) => {
         const stored = data.classrooms.find((item) => item.id === id);
         if (!stored) return;
@@ -213,7 +225,7 @@ export async function classroomDetails(deps: FlowDeps, id: string): Promise<Clas
 
   // No launch URL here: the public classroom origin belongs to the browser's
   // side of the seam, and the address this process knows is its internal one.
-  return { ...record, stageId };
+  return { ...record, stageId, runState };
 }
 
 /** The LMS's own words for a refusal, when it sent any. */

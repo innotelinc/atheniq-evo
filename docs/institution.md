@@ -246,11 +246,14 @@ only once the run has written its outline. Opening the classroom page therefore
 asks the bridge for the room again (`GET /v1/classrooms/<id>`), which reads
 OpenMAIC's run (`GET /api/generation-runs/<run>`) as the room's own learner and
 keeps the stage it finds on the record. The iframe then deep-links to
-`/classroom/<stage>`, and later visits cost no lookup. Until a stage exists the
-page embeds the classroom host itself — the same signed-in owner's library — so
-the cookie is exercised before there is a room to open. A sign-in wall inside
-the frame means the cookie did not cross: compare the two hostnames, the
-cookie's `Domain`, and that both are HTTPS.
+`/classroom/<stage>`. The same read returns the run's state (`generating`,
+`paused`, `completed`, …), which is kept on the course: a room that exists but
+has no stage yet shows what the generator is doing instead of an embedded
+library that reads as "this course has no classroom". A paused run says so,
+naming its job, so staff can tell "still being written" from "stopped on an
+upstream limit" without opening OpenMAIC. A sign-in wall inside the frame means
+the cookie did not cross: compare the two hostnames, the cookie's `Domain`, and
+that both are HTTPS.
 
 ### Backfilling classrooms
 
@@ -301,6 +304,21 @@ bridge or LMS that cannot deliver never undoes a registration the student has
 already made. A `failed` answer means the LMS has no account for that address
 yet, or the course key is not built there; it is the registrar's signal to
 provision the learner or publish the course, not a reason to refuse the seat.
+
+Registrations recorded before this existed are handed over by the same walk:
+
+```sh
+curl -sS -X POST https://registrar.atheniq.institute/api/admin/enrollments/backfill \
+  -H "Authorization: Bearer $ATHENIQ_ADMIN_TOKEN" -H 'content-type: application/json' \
+  -d '{}'
+```
+
+The console's overview offers it as **Send registrations to the LMS**. It skips
+any seat the LMS already confirmed, so a second run only retries what failed, and
+it reports the learners it could not place by address — those addresses have no
+LMS account, which no retry creates; they have to be admitted there first.
+Completed enrollments are left alone, because completing a seat already says the
+courseware was used.
 
 ## Accounts and the `@MAIL_DOMAIN` address
 

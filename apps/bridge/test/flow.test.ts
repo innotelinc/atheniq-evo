@@ -230,8 +230,9 @@ describe("the stage a classroom lives at", () => {
         authorization: `Bearer ${late.serviceToken}`,
       });
       assert.equal(detail.status, 200);
-      const view = detail.body as { stageId: string | null };
+      const view = detail.body as { stageId: string | null; runState: string | null };
       assert.equal(view.stageId, "stage_late");
+      assert.equal(view.runState, "running", "the run's state is reported beside its stage");
 
       const run = late.openmaic.calls.find((call) => call.path === "/api/generation-runs/job_abc");
       assert.ok(run, "the run was read for the stage");
@@ -241,12 +242,16 @@ describe("the stage a classroom lives at", () => {
       );
       assert.equal(verified.ok, true, "the run is read as the room's own learner");
 
-      // The stage is kept, so an opened classroom does not cost a lookup again.
-      await get(`${late.bridge.url}/v1/classrooms/${room.classroomId}`, {
+      // The stage is kept, so the next read needs no new stage — but it does
+      // ask the run again, because whether the generator is still writing or
+      // has paused is exactly what the console has to show, and only the run
+      // knows. The lookup is internal; the classroom is not restarted.
+      const again = await get(`${late.bridge.url}/v1/classrooms/${room.classroomId}`, {
         authorization: `Bearer ${late.serviceToken}`,
       });
+      assert.equal((again.body as { stageId: string | null }).stageId, "stage_late");
       const reads = late.openmaic.calls.filter((call) => call.path.startsWith("/api/generation-runs/"));
-      assert.equal(reads.length, 1);
+      assert.equal(reads.length, 2);
     } finally {
       await late.cleanup();
       await late.bridge.close();

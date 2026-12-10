@@ -75,6 +75,7 @@ export function dashboard(
   applications: Application[],
   students: Student[],
   catalog: { courses: number; published: number; draft: number; live: number },
+  state: { notice?: string; error?: string } = {},
 ): string {
   const recent = applications.slice(0, 5);
   const body = `
@@ -92,6 +93,8 @@ export function dashboard(
 
   <section class="section section--tight">
     <div class="shell">
+      ${state.error ? notice("error", state.error) : ""}
+      ${state.notice ? notice("success", state.notice) : ""}
       ${
         summary.mailboxesReserved > 0
           ? `<div class="alert alert--info" role="status">
@@ -105,6 +108,13 @@ export function dashboard(
         ${metric(String(summary.registrations), "open registrations")}
         ${metric(String(catalog.courses), "courses in the catalog")}
       </div>
+      <div class="console-actions">
+        <form method="post" action="/registrations/sync" class="inline-form">
+          <button class="button button--ghost" type="submit">Send registrations to the LMS</button>
+        </form>
+        <a class="textlink" href="/students">Open the roster</a>
+      </div>
+      <p class="form-note">Registrations recorded before the enrollment sync are handed to the LMS one at a time; a seat the LMS already confirmed is not asked about again. Learners the LMS does not know are listed by address on their page.</p>
       <div class="split">
         <div>
           <div class="section-head">

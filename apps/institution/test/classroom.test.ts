@@ -23,6 +23,7 @@ import {
   requirementDigest,
 } from "../src/classroom.ts";
 import { loadConfig } from "../src/config.ts";
+import { backfillEnrollments } from "../src/sync.ts";
 
 function config(openmaicGenerateUrl = "http://openmaic.test:3000") {
   return loadConfig({
@@ -397,6 +398,112 @@ test("registering hands the enrollment to the LMS and keeps the answer", async (
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
+});
+
+/**
+ * A room that exists but has no stage is not a room to generate again. When the
+ * generator paused, the page has to say so: the alternative was an empty page
+ * that offered to start a second job over the one already saved.
+ */
+test("a paused classroom is reported as paused, not as missing", async () => {
+  const settings = bridgedConfig();
+  const registry = new Registry(Store.inMemory(), settings);
+  const catalog = registry.courses();
+  assert.ok(catalog.byCode("AI101"));
+  catalog.setClassroom("AI101", {
+    classroomId: "cls_paused",
+    stageId: null,
+    jobId: "job_paused",
+    createdAt: new Date().toISOString(),
+  });
+
+  const fetcher = (async () =>
+    new Response(JSON.stringify({ id: "cls_paused", stageId: null, runState: "paused" }), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    })) as typeof fetch;
+
+  const server = createInstitutionServer({ config: settings, registry, mailer: null, fetcher });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const { port } = server.address() as AddressInfo;
+
+  try {
+    const signed = await call(port, "POST", "/signin", {
+      body: new URLSearchParams({ email: "registrar@atheniq.institute", password: "atheniq-registrar" }).toString(),
+    });
+    const setCookie = signed.headers["set-cookie"];
+    const cookie = String(Array.isArray(setCookie) ? setCookie[0] : setCookie).split(";")[0] ?? "";
+
+    const page = await call(port, "GET", "/courses/AI101/classroom", { cookie });
+    assert.equal(page.status, 200);
+    assert.match(page.body, /Generation paused/);
+    assert.match(page.body, /job_paused/, "the job is named so staff can find the run");
+    assert.doesNotMatch(page.body, />Generate the classroom</, "a room that exists is never started again");
+    assert.equal(catalog.byCode("AI101")?.classroom?.runState, "paused", "the state is kept on the course");
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
+/**
+ * Registrations recorded before the enrollment sync are handed to the LMS once,
+ * and the learners it does not know are reported by address instead of being
+ * retried forever.
+ */
+test("the enrollment backfill asks the LMS about old seats once and names the addresses it does not know", async () => {
+  const settings = bridgedConfig();
+  const registry = new Registry(Store.inMemory(), settings);
+  const created = registry.createApplication({
+    firstName: "Grace",
+    lastName: "Hopper",
+    email: "grace@example.com",
+    country: "United States",
+    programSlug: "bsc-applied-ai",
+    termId: "2027A",
+    statement:
+      "I write compilers for a living and want the statistics behind the models I keep shipping without understanding.",
+    consent: "on",
+  });
+  assert.ok(created.ok);
+  if (!created.ok) return;
+  const admitted = registry.decide(created.value.id, "admit", "");
+  assert.ok(admitted.ok && admitted.value.student);
+  if (!admitted.ok || !admitted.value.student) return;
+  const student = admitted.value.student;
+
+  assert.equal(registry.register(student.id, "AI101").ok, true);
+  assert.equal(registry.register(student.id, "AI102").ok, true);
+
+  const asked: string[] = [];
+  const fetcher = (async (_input: unknown, init?: RequestInit) => {
+    const body = JSON.parse(String(init?.body ?? "{}")) as { courseKey?: string };
+    asked.push(body.courseKey ?? "");
+    const known = body.courseKey === "course-v1:AthenIQ+AI101+2027A";
+    return new Response(
+      JSON.stringify(
+        known
+          ? { ok: true, status: "enrolled", detail: "Enrolled in AI101." }
+          : { ok: false, status: "failed", detail: `The user ${student.schoolEmail} does not exist.` },
+      ),
+      { status: known ? 200 : 406, headers: { "content-type": "application/json" } },
+    );
+  }) as typeof fetch;
+
+  const first = await backfillEnrollments(settings, registry, fetcher);
+  assert.equal(first.asked, 2);
+  assert.equal(first.enrolled, 1);
+  assert.equal(first.failed, 1);
+  assert.equal(first.withoutAccount.length, 1);
+  assert.equal(first.withoutAccount[0]?.address, student.schoolEmail);
+  assert.match(first.withoutAccount[0]?.detail ?? "", /does not exist/);
+
+  const byCode = (code: string) => registry.enrollmentsFor(student.id).find((item) => item.courseCode === code);
+  assert.equal(byCode("AI101")?.lms?.status, "enrolled");
+  assert.equal(byCode("AI102")?.lms?.status, "failed");
+
+  const second = await backfillEnrollments(settings, registry, fetcher);
+  assert.equal(second.asked, 1, "the confirmed seat is not asked about again");
+  assert.equal(asked.filter((key) => key.endsWith("AI101+2027A")).length, 1);
 });
 
 test("with no generator configured nothing is started", async () => {

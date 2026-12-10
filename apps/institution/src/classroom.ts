@@ -79,32 +79,53 @@ export function canGenerate(config: InstitutionConfig): boolean {
   return Boolean(config.openmaicGenerateUrl || (config.bridgeUrl && config.bridgeToken));
 }
 
+/** What the bridge knows about a classroom's generation run right now. */
+export interface ClassroomRun {
+  stageId: string | null;
+  runState: string | null;
+}
+
 /**
- * The stage the bridge's record now names.
+ * The stage and state the bridge's record now names.
  *
  * A room is a generation job before it is a stage, so the stage the launch
  * response could not name is asked for again when staff open the classroom.
- * The bridge asks OpenMAIC's run, which is the only party that knows.
+ * The bridge asks OpenMAIC's run, which is the only party that knows — and it
+ * reports whether that run is still writing or has paused, which is the
+ * difference between waiting for the room and chasing the generator.
  */
-export async function classroomStage(
+export async function classroomRun(
   config: InstitutionConfig,
   course: CatalogCourse,
   fetcher: typeof fetch = fetch,
-): Promise<string | null> {
+): Promise<ClassroomRun> {
+  const none: ClassroomRun = { stageId: null, runState: null };
   const id = course.classroom?.classroomId;
-  if (!id || id.startsWith("openmaic:") || bridgeReady(config)) return null;
+  if (!id || id.startsWith("openmaic:") || bridgeReady(config)) return none;
 
   try {
     const response = await fetcher(`${config.bridgeUrl}/v1/classrooms/${encodeURIComponent(id)}`, {
       headers: { authorization: `Bearer ${config.bridgeToken}`, accept: "application/json" },
       signal: AbortSignal.timeout(8_000),
     });
-    if (!response.ok) return null;
-    const body = (await response.json()) as { stageId?: unknown };
-    return typeof body.stageId === "string" && body.stageId ? body.stageId : null;
+    if (!response.ok) return none;
+    const body = (await response.json()) as { stageId?: unknown; runState?: unknown };
+    return {
+      stageId: typeof body.stageId === "string" && body.stageId ? body.stageId : null,
+      runState: typeof body.runState === "string" && body.runState ? body.runState : null,
+    };
   } catch {
-    return null;
+    return none;
   }
+}
+
+/** The stage alone, for callers that only need somewhere to point. */
+export async function classroomStage(
+  config: InstitutionConfig,
+  course: CatalogCourse,
+  fetcher: typeof fetch = fetch,
+): Promise<string | null> {
+  return (await classroomRun(config, course, fetcher)).stageId;
 }
 
 /**

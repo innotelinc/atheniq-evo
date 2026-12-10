@@ -49,6 +49,13 @@ export interface ClassroomRef {
   classroomId: string;
   stageId: string | null;
   jobId: string;
+  /**
+   * The generator's last known state (`generating`, `paused`, `completed`, …).
+   * Kept beside the stage so the classroom page can tell a room that is still
+   * being written from one the generator gave up on, instead of showing the
+   * same empty frame for both.
+   */
+  runState?: string | null;
   createdAt: string;
   /**
    * Digest of the requirement the classroom was generated from. A save whose

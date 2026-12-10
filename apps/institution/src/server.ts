@@ -21,10 +21,11 @@ import { Catalog, coerceGrading, coerceModules, type CourseInput } from "./catal
 import { coerceDraft, generateDraft, suggestCode } from "./ai.ts";
 import { programBySlug } from "./content.ts";
 import { instituteRecord } from "./institute-api.ts";
-import { fetchLmsCatalog, syncEnrollment } from "./sync.ts";
+import { backfillEnrollments, fetchLmsCatalog, syncEnrollment } from "./sync.ts";
 import {
   backfillClassrooms,
   canGenerate,
+  classroomRun,
   classroomStage,
   generateInBackground,
   signInToClassroom,
@@ -521,7 +522,7 @@ route("public", "POST", "/portal/password", async (context) => {
 });
 
 route("registrar", "GET", "/signin", ({ config }) => html(200, registrarSignIn(contextFor(config))));
-route("registrar", "GET", "/", ({ config, registry }) => {
+route("registrar", "GET", "/", ({ config, registry, url }) => {
   const ui = contextFor(config);
   return html(
     200,
@@ -531,8 +532,32 @@ route("registrar", "GET", "/", ({ config, registry }) => {
       registry.applications(),
       registry.students(),
       registry.courses().summary(),
+      {
+        ...(url.searchParams.get("notice") ? { notice: url.searchParams.get("notice") as string } : {}),
+        ...(url.searchParams.get("error") ? { error: url.searchParams.get("error") as string } : {}),
+      },
     ),
   );
+});
+/**
+ * Hand the seats recorded before the enrollment sync to the LMS.
+ *
+ * The registrar's read of this is the same one the machine API gives: what the
+ * LMS answered per seat, and by address which learners it does not know.
+ */
+route("registrar", "POST", "/registrations/sync", async ({ config, registry, fetcher }) => {
+  const result = await backfillEnrollments(config, registry, fetcher);
+  if (result.asked === 0) {
+    return redirect(
+      `/?notice=${encodeURIComponent("Every open registration is already in the LMS. Nothing was asked again.")}`,
+    );
+  }
+  const lines = [
+    `${result.enrolled} of ${result.asked} registration(s) confirmed by the LMS`,
+    `${result.failed} learner(s) have no LMS account`,
+  ];
+  if (result.skipped > 0) lines.push(`${result.skipped} could not be asked`);
+  return redirect(`/?notice=${encodeURIComponent(`${lines.join("; ")}.`)}`);
 });
 route("registrar", "POST", "/signin", (context) => {
   const email = (context.body.get("email") ?? "").trim().toLowerCase();
@@ -1181,13 +1206,21 @@ route("registrar", "GET", "/courses/:code/classroom", async ({ config, registry,
   // every visit: a room that has since been named deep-links, and one that has
   // not yet falls back to the owner's library, which is not an empty page.
   let stage = course.classroom?.stageId ?? null;
-  if (course.classroom && !stage) {
-    const discovered = await classroomStage(config, course, fetcher);
-    if (discovered) {
-      const saved = catalog.setClassroom(course.code, { ...course.classroom, stageId: discovered });
+  let runState = course.classroom?.runState ?? null;
+  if (course.classroom) {
+    const run = await classroomRun(config, course, fetcher);
+    const nextStage = run.stageId ?? stage;
+    const nextState = run.runState ?? runState;
+    if (nextStage !== stage || nextState !== runState) {
+      const saved = catalog.setClassroom(course.code, {
+        ...course.classroom,
+        stageId: nextStage,
+        runState: nextState,
+      });
       if (saved.ok) course = saved.value;
-      stage = discovered;
     }
+    stage = nextStage;
+    runState = nextState;
   }
   const url = base && course.classroom ? (stage ? `${base}/classroom/${encodeURIComponent(stage)}` : `${base}/`) : null;
   return html(
@@ -1195,6 +1228,7 @@ route("registrar", "GET", "/courses/:code/classroom", async ({ config, registry,
     classroomView(ui, course, {
       configured: Boolean(base && config.bridgeUrl && config.bridgeToken),
       url,
+      runState,
     }),
   );
 });

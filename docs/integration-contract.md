@@ -20,7 +20,7 @@ Base URL: `BRIDGE_ORIGIN` (default `http://localhost:8787`).
 | GET | `/v1/completions/needs-retry` | service | Partial completions waiting for delivery: age, attempt count, next attempt, last error and whether the record is stale. |
 | POST | `/v1/credentials` | service | Ask the console for one credential (registrar action or backfill). Idempotent by `idempotencyKey`. |
 | GET | `/v1/learners/{id}/transcript` | service | The AI-instruction record for one learner, newest first. |
-| GET | `/v1/classrooms/{id}` | service | One classroom record, with the stage it currently lives at. A stage OpenMAIC named after the launch is read from the generation run and kept; `null` while the room is still only a job. |
+| GET | `/v1/classrooms/{id}` | service | One classroom record, with the stage it currently lives at and the run's state (`runState`: `generating`, `paused`, `completed`, …). A stage OpenMAIC named after the launch is read from the generation run and kept; `stageId` is `null` while the room is still only a job, and `runState` is `null` when the run could not be read. |
 | POST | `/v1/enrollments` | service | Put one registration into the LMS. `200` enrolled, `422` skipped (no username or email), `502` when the LMS refused. |
 
 Auth errors are `401` with `{ok:false,error:{code,message}}`; validation errors

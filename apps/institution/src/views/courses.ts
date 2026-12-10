@@ -531,9 +531,25 @@ export function generatePreview(
 export function classroom(
   ctx: UiContext,
   course: CatalogCourse,
-  state: { note?: string; error?: string; url?: string | null; configured: boolean },
+  state: {
+    note?: string;
+    error?: string;
+    url?: string | null;
+    configured: boolean;
+    /** The generator's own word: `generating`, `paused`, `completed`, … */
+    runState?: string | null;
+  },
 ): string {
   const lessonCount = course.modules.reduce((total, module) => total + module.lessons.length, 0);
+  const runState = state.runState ?? course.classroom?.runState ?? null;
+  // A room exists but no stage was named yet. Whether the generator is still
+  // writing or has paused on an upstream limit decides what staff should do,
+  // and the two looked identical when this page only knew the stage.
+  // The room is recorded but has not named a stage: an iframe would show the
+  // owner's library, which reads as "this course has no classroom" when the
+  // truth is that its classroom is still being written.
+  const unfinished = Boolean(course.classroom) && !course.classroom?.stageId;
+  const paused = runState === "paused";
   const body = `
   ${pageHead({
     eyebrow: "AI classroom",
@@ -544,6 +560,7 @@ export function classroom(
       { label: "Course", value: course.key },
       { label: "Classroom", value: course.classroom?.classroomId ?? "not generated" },
       { label: "Stage", value: course.classroom?.stageId ?? "—" },
+      { label: "Generator", value: runState ?? (course.classroom ? "not answering" : "not started") },
       { label: "Stage lessons", value: lessonCount > 0 ? String(lessonCount) : "—" },
     ],
   })}
@@ -559,8 +576,26 @@ export function classroom(
               "Set ATHENIQ_BRIDGE_URL, ATHENIQ_BRIDGE_SERVICE_TOKEN and OPENMAIC_PUBLIC_URL to embed the AI classroom. The rest of the console works without them.",
               { href: `/courses/${course.code}`, label: "Back to the course" },
             )
-          : state.url
-            ? `<div class="frame">
+          : unfinished
+              ? `<p class="eyebrow">${paused ? "Generation paused" : "Generation in progress"}</p>
+                 <h2>${paused ? "The generator stopped before naming this classroom." : "OpenMAIC is still writing this classroom."}</h2>
+                 <p>${
+                   paused
+                     ? "It paused on an upstream limit — its speech service rate-limited the narration — so no stage was named yet. The room and its job are kept: the paused run is resumed when the generator will take work again, and this page deep-links into the room as soon as it names a stage. Nothing has to be generated again."
+                     : "OpenMAIC names a stage once the outline is written. The room already exists, and it keeps being written after this page closes — open this page again to pick up the stage."
+                 }</p>
+                 <div class="console-actions">
+                   <a class="button" href="/courses/${esc(course.code)}/classroom">Check again</a>
+                   ${
+                     state.url
+                       ? `<a class="button button--ghost" href="${esc(state.url)}" target="_blank" rel="noreferrer">Open the library ↗</a>`
+                       : ""
+                   }
+                   <a class="button button--ghost" href="/courses/${esc(course.code)}">Back to the course</a>
+                 </div>
+                 <p class="form-note">Job <span class="code">${esc(course.classroom?.jobId ?? "—")}</span> · classroom <span class="code">${esc(course.classroom?.classroomId ?? "—")}</span></p>`
+            : state.url
+              ? `<div class="frame">
                  <iframe src="${esc(state.url)}" title="OpenMAIC classroom for ${esc(course.code)}" referrerpolicy="no-referrer" allow="clipboard-write"></iframe>
                </div>
                <div class="console-actions mt-6">
@@ -571,7 +606,7 @@ export function classroom(
                  <a class="textlink" href="/courses/${esc(course.code)}">Back to the course</a>
                </div>
                <p class="form-note">The embedding token expires in fifteen minutes. Refreshing this page does not mint another; press “Refresh the classroom token” if the classroom signs you out.</p>`
-            : `<p class="eyebrow">Nothing here yet</p>
+              : `<p class="eyebrow">Nothing here yet</p>
                <h2>No classroom yet</h2>
                <p>Generate the classroom for this course. OpenMAIC keeps writing it after this page closes, and the same room is reused next time.</p>
                <form method="post" action="/courses/${esc(course.code)}/classroom" class="inline-form">

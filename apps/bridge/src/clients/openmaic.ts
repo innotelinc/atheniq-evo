@@ -74,17 +74,25 @@ export async function startClassroom(
 }
 
 /**
- * The stage a generation run has named, if it has named one yet.
+ * A generation run as it stands: the stage it has named, and what it is doing.
  *
  * A run answers `202` before it has written the outline, and only attaches a
  * `stageId` once it has. Reading the run is therefore how a classroom that was
- * started early learns where it actually lives; a run that has not reached that
- * point answers without one, which is not an error.
+ * started early learns where it actually lives. The state matters as much as
+ * the stage: a run the generator paused (its speech backend rate-limited, say)
+ * is not the same as one still writing, and the console has to be able to say
+ * which, because only the difference tells staff whether to wait or to act.
  */
-export async function readRunStage(
+export interface RunSnapshot {
+  stageId: string | null;
+  /** `queued`, `generating`, `paused`, `completed`, … as OpenMAIC reports it. */
+  state: string | null;
+}
+
+export async function readRun(
   options: OpenMaicOptions,
   input: { token: string; runId: string },
-): Promise<string | null> {
+): Promise<RunSnapshot | null> {
   const result = await call({
     baseUrl: options.baseUrl,
     path: `/api/generation-runs/${encodeURIComponent(input.runId)}`,
@@ -92,12 +100,14 @@ export async function readRunStage(
     fetcher: options.fetcher,
     timeoutMs: options.timeoutMs ?? 10_000,
   });
+  // A failed read is `null`, not an empty snapshot: the caller must not report
+  // "no stage yet" for a run it could not see.
   if (!result.ok) return null;
   // The snapshot arrives as `{ success, run: { … } }`; older shapes wrapped it
   // in `data`, so both envelopes are read before the body itself.
   const payload = result.body;
   const run = (payload?.run ?? payload?.data ?? payload) as Record<string, unknown> | null;
-  return pickString(run, "stageId");
+  return { stageId: pickString(run, "stageId"), state: pickString(run, "state") };
 }
 
 function pickString(data: Record<string, unknown> | null, key: string): string | null {

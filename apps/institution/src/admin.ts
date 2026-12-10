@@ -14,7 +14,7 @@
 import { type CatalogCourse, type CourseInput } from "./catalog.ts";
 import { backfillClassrooms, generateInBackground } from "./classroom.ts";
 import type { InstitutionConfig } from "./config.ts";
-import { fetchLmsCatalog } from "./sync.ts";
+import { backfillEnrollments, fetchLmsCatalog } from "./sync.ts";
 import type { Registry } from "./registry.ts";
 import type { Application, Enrollment, Student } from "./store.ts";
 import type { Site, SiteSettings } from "./site.ts";
@@ -221,6 +221,11 @@ export async function adminCall(
     }
     const decision = catalog.decide({ pending, external, by: str(data.by, 120) ?? "staff" });
     return json(200, { ok: true, decision, sync: catalog.syncState() });
+  }
+
+  if (method === "POST" && path === "/api/admin/enrollments/backfill") {
+    const result = await backfillEnrollments(deps.config, deps.registry, deps.fetcher);
+    return json(200, { ok: true, ...result });
   }
 
   if (method === "POST" && path === "/api/admin/classrooms/backfill") {
