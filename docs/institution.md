@@ -255,6 +255,28 @@ upstream limit" without opening OpenMAIC. A sign-in wall inside the frame means
 the cookie did not cross: compare the two hostnames, the cookie's `Domain`, and
 that both are HTTPS.
 
+### Narration runs on the classroom's own voice server
+
+OpenMAIC renders each scene's narration through the speech slot in its
+deployment file (`openmaic.yml`), not through a workspace setting: a custom
+speech endpoint is a deployment-layer choice by design. This estate points that
+slot at `local-tts` (`preset: openai-tts`, `tts-1`) on the voice server that
+runs beside OpenMAIC at `services/speech` — Piper on the same CPU, answering the
+OpenAI `audio/speech` shape and returning WAV. There is no vendor key and no
+quota to spend, which is what let the paused backfill runs finish: the Gemini
+key they were using had exhausted its day's TTS allowance.
+
+```sh
+cd /home/tutor/atheniq/services/speech && docker compose -p openmaic-speech up -d --build
+```
+
+The service joins OpenMAIC's network as `atheniq-speech:5050`, so the slot's
+`baseUrl` is `http://atheniq-speech:5050/v1`. Changing the voice or the engine is
+an edit to that image plus a restart; `openmaic.yml` needs a container recreate
+(`docker compose up -d --force-recreate openmaic`) because it is read once at
+startup. A run that paused before this was in place resumes where it stopped, so
+narration already rendered keeps the voice it was made with.
+
 ### Backfilling classrooms
 
 A catalog that predates generation has courses with no room. The machine API
