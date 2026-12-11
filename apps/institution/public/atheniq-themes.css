@@ -7,7 +7,7 @@
  * (--paper, --card, --ink, --signal) and Unity's (--canvas, --surface, --brand)
  * — so one file themes the public site, the portal and the console.
  *
- * Colours are written as light-dark(light, dark) pairs: the browser resolves the
+ * Colors are written as light-dark(light, dark) pairs: the browser resolves the
  * pair from `color-scheme`, so one block holds both modes and cannot drift the
  * way two copies do. Run `node scripts/check-atheniq-themes.mjs` for the measured
  * contrast ratios; every pair passes WCAG AA (4.5:1 text, 3:1 edges).
