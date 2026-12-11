@@ -108,6 +108,27 @@ function navLink(href: string, label: string, activeKey: string | undefined, key
   return `<a href="${href}"${current}>${label}</a>`;
 }
 
+const THEME_CHOICES = [
+  ["solar", "Solar"],
+  ["neon-bloom", "Neon Bloom"],
+  ["cyan-surge", "Cyan Surge"],
+  ["lime-circuit", "Lime Circuit"],
+  ["ink", "Ink"],
+] as const;
+
+/**
+ * Five themes and one mode cycle. The palette is atheniq-themes.css; this is only
+ * the control, and every surface carries the same one so it sits in the masthead,
+ * in the same place, on the site, the portal and the console.
+ */
+function themeSwitch(): string {
+  const choices = THEME_CHOICES.map(
+    ([id, label]) =>
+      `<button type="button" data-theme-choice="${id}" aria-pressed="false" title="${label}"><span aria-hidden="true"></span><em>${label}</em></button>`,
+  ).join("");
+  return `<div class="theme-switch" role="group" aria-label="Color theme">${choices}<button type="button" class="theme-switch__mode" data-mode-cycle title="Color mode: system" aria-label="Color mode: system. Activate to change.">◐</button></div>`;
+}
+
 function publicHeader(ctx: UiContext, active: string | undefined): string {
   return `${topBar()}
   <header class="masthead">
@@ -120,6 +141,7 @@ function publicHeader(ctx: UiContext, active: string | undefined): string {
         ${navLink("/verify", "Verify", active, "verify")}
       </nav>
       <div class="masthead__actions">
+        ${themeSwitch()}
         <a class="textlink" href="/portal">Student portal</a>
         <a class="button button--small" href="/admissions/apply">Apply</a>
       </div>
@@ -133,7 +155,7 @@ function portalHeader(viewer: Viewer | null, active: string | undefined): string
       <div class="shell masthead__inner">
         ${brand("/portal", "Student portal")}
         <span class="surface-tag">Student portal</span>
-        <div class="masthead__actions"><a class="textlink" href="/">Public site</a></div>
+        <div class="masthead__actions">${themeSwitch()}<a class="textlink" href="/">Public site</a></div>
       </div>
     </header>`;
   }
@@ -148,6 +170,7 @@ function portalHeader(viewer: Viewer | null, active: string | undefined): string
         ${navLink("/portal/account", "Account", active, "account")}
       </nav>
       <div class="masthead__actions">
+        ${themeSwitch()}
         ${viewer ? `<span class="viewer">${esc(viewer.name)}</span>` : ""}
         <form method="post" action="/portal/signout" class="inline-form">
           <button type="submit" class="textlink">Sign out</button>
@@ -170,6 +193,7 @@ function registrarHeader(ctx: UiContext, viewer: Viewer | null, active: string |
         ${brand("/signin", "Console")}
         <span class="surface-tag">AthenIQ console</span>
         <div class="masthead__actions">
+          ${themeSwitch()}
           ${ctx.lmsUrl ? `<a class="textlink" href="${esc(ctx.lmsUrl)}">atheniq.courses ↗</a>` : ""}
           <a class="textlink" href="${esc(ctx.publicOrigin)}">Public site</a>
         </div>
@@ -187,6 +211,7 @@ function registrarHeader(ctx: UiContext, viewer: Viewer | null, active: string |
         ${navLink("/courses", "Courses", active, "courses")}
       </nav>
       <div class="masthead__actions">
+        ${themeSwitch()}
         ${ctx.lmsUrl ? `<a class="textlink" href="${esc(ctx.lmsUrl)}">atheniq.courses ↗</a>` : ""}
         <a class="textlink" href="${esc(ctx.publicOrigin)}">Site</a>
         ${viewer ? `<span class="viewer">${esc(viewer.name)}</span>` : ""}
@@ -275,7 +300,7 @@ export function layout(input: LayoutInput): string {
       : "";
 
   return `<!doctype html>
-<html lang="en">
+<html lang="en" data-theme="solar">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -284,7 +309,9 @@ export function layout(input: LayoutInput): string {
   <meta name="theme-color" content="#12181f">
   ${surface === "public" && !input.noindex ? "" : `<meta name="robots" content="noindex, nofollow">`}
   <link rel="icon" href="/assets/mark.svg" type="image/svg+xml">
+  <script>try{var r=document.documentElement;var t=localStorage.getItem("atheniq.theme");var m=localStorage.getItem("atheniq.mode");if(t)r.setAttribute("data-theme",t);if(m==="light"||m==="dark")r.setAttribute("data-mode",m);}catch(e){}</script>
   <link rel="stylesheet" href="/assets/styles.css">
+  <link rel="stylesheet" href="/assets/atheniq-themes.css">
 </head>
 <body class="surface-${surface}">
   <a class="skip" href="#main">Skip to content</a>
@@ -295,6 +322,7 @@ export function layout(input: LayoutInput): string {
     ${input.body}
   </main>
   ${footer}
+  <script src="/assets/atheniq-theme.js" defer></script>
   <script src="/assets/app.js" defer></script>
 </body>
 </html>`;

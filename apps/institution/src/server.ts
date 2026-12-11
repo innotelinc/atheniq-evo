@@ -92,6 +92,8 @@ const ASSETS: Record<string, { type: string; body: Buffer }> = {
   "styles.css": { type: "text/css; charset=utf-8", body: readFileSync(new URL("../public/styles.css", import.meta.url)) },
   "app.js": { type: "text/javascript; charset=utf-8", body: readFileSync(new URL("../public/app.js", import.meta.url)) },
   "mark.svg": { type: "image/svg+xml", body: readFileSync(new URL("../public/mark.svg", import.meta.url)) },
+  "atheniq-themes.css": { type: "text/css; charset=utf-8", body: readFileSync(new URL("../public/atheniq-themes.css", import.meta.url)) },
+  "atheniq-theme.js": { type: "text/javascript; charset=utf-8", body: readFileSync(new URL("../public/atheniq-theme.js", import.meta.url)) },
 };
 
 interface Reply {

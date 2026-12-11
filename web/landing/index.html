@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-scheme="operations">
+<html lang="en" data-theme="solar">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -10,11 +10,23 @@
   <meta property="og:type" content="website">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%23100c22'/%3E%3Ctext x='32' y='44' font-size='30' text-anchor='middle' fill='%239b83ff'%3EA%3C/text%3E%3C/svg%3E">
   <link rel="stylesheet" href="unity-theme.css">
+  <link rel="stylesheet" href="atheniq-themes.css">
   <script>window.UNITY_DEFAULT_SCHEME = "operations";</script>
   <script src="unity-theme.js" defer></script>
+  <script src="atheniq-theme.js" defer></script>
 </head>
 <body>
   <main style="max-width: 760px; margin: 0 auto; padding: 12vh 24px;">
+    <div style="display: flex; justify-content: flex-end; margin-bottom: 36px;">
+      <div class="theme-switch" role="group" aria-label="Color theme">
+        <button type="button" data-theme-choice="solar" aria-pressed="true" title="Solar"><span aria-hidden="true"></span><em>Solar</em></button>
+        <button type="button" data-theme-choice="neon-bloom" aria-pressed="false" title="Neon Bloom"><span aria-hidden="true"></span><em>Neon Bloom</em></button>
+        <button type="button" data-theme-choice="cyan-surge" aria-pressed="false" title="Cyan Surge"><span aria-hidden="true"></span><em>Cyan Surge</em></button>
+        <button type="button" data-theme-choice="lime-circuit" aria-pressed="false" title="Lime Circuit"><span aria-hidden="true"></span><em>Lime Circuit</em></button>
+        <button type="button" data-theme-choice="ink" aria-pressed="false" title="Ink"><span aria-hidden="true"></span><em>Ink</em></button>
+        <button type="button" class="theme-switch__mode" data-mode-cycle title="Color mode: system" aria-label="Color mode: system. Activate to change.">◐</button>
+      </div>
+    </div>
     <p style="color: var(--ink-faint); letter-spacing: .12em; text-transform: uppercase; font-size: 12px;">
       LearningOps · Innotel Platform Stack
     </p>

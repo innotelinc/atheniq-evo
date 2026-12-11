@@ -1,0 +1,236 @@
+/*
+ * AthenIQ themes — five palettes, each in light and dark.
+ *
+ * The page picks one by name: <html data-theme="solar">, plus data-mode="light"
+ * or "dark" to override the machine; no data-mode follows the machine. The
+ * palette maps onto both vocabularies in the estate — the institution's
+ * (--paper, --card, --ink, --signal) and Unity's (--canvas, --surface, --brand)
+ * — so one file themes the public site, the portal and the console.
+ *
+ * Colours are written as light-dark(light, dark) pairs: the browser resolves the
+ * pair from `color-scheme`, so one block holds both modes and cannot drift the
+ * way two copies do. Run `node scripts/check-atheniq-themes.mjs` for the measured
+ * contrast ratios; every pair passes WCAG AA (4.5:1 text, 3:1 edges).
+ */
+
+/* ══ 1. Solar — coral, amber, deep plum ═══════════════════════════════════ */
+:root[data-theme="solar"] {
+  color-scheme: light dark;
+
+  --paper: light-dark(#fff7f2, #180a12);
+  --paper-2: light-dark(#ffebdc, #301622);
+  --paper-3: light-dark(#f5dcc9, #3b1b29);
+  --card: light-dark(#ffffff, #24101b);
+
+  --ink: light-dark(#2b1020, #fff1e9);
+  --ink-2: light-dark(#4a2233, #e6cbd8);
+  --muted: light-dark(#6b4055, #cba7b8);
+
+  --rule: light-dark(#e7c7b2, #5a2c3a);
+  --rule-strong: light-dark(#a87258, #8a5566);
+
+  --signal: light-dark(#c2410c, #ff8a5b);
+  --signal-soft: light-dark(#fce3d6, #3e1d13);
+  --signal-ink: light-dark(#ffffff, #24100a);
+  --brass: light-dark(#a23410, #ffc48a);
+
+  --good: light-dark(#146c2e, #5ed37a);
+  --warn: light-dark(#8a5a00, #ffc157);
+  --bad: light-dark(#b3261e, #ff8a80);
+}
+
+/* ══ 2. Neon Bloom — electric pink, violet, near-black ═══════════════════ */
+:root[data-theme="neon-bloom"] {
+  color-scheme: light dark;
+
+  --paper: light-dark(#fff5fb, #14001a);
+  --paper-2: light-dark(#fde9f7, #2a0736);
+  --paper-3: light-dark(#f8d9ee, #350c42);
+  --card: light-dark(#ffffff, #1e0527);
+
+  --ink: light-dark(#2a0a2e, #fdebff);
+  --ink-2: light-dark(#4b1b50, #e2c7ea);
+  --muted: light-dark(#6e3b72, #c79bd3);
+
+  --rule: light-dark(#f0cdeb, #4e1a5a);
+  --rule-strong: light-dark(#a868b0, #8b4a98);
+
+  --signal: light-dark(#a21caf, #f472b6);
+  --signal-soft: light-dark(#f7e0f5, #3a0b2a);
+  --signal-ink: light-dark(#ffffff, #2a0015);
+  --brass: light-dark(#9d174d, #ff7cb4);
+
+  --good: light-dark(#146c2e, #5ed37a);
+  --warn: light-dark(#8a5a00, #ffc157);
+  --bad: light-dark(#b3261e, #ff8a80);
+}
+
+/* ══ 3. Cyan Surge — aqua, cobalt, cool white ════════════════════════════ */
+:root[data-theme="cyan-surge"] {
+  color-scheme: light dark;
+
+  --paper: light-dark(#f2fafc, #04121a);
+  --paper-2: light-dark(#e0f4f8, #0b2a36);
+  --paper-3: light-dark(#cfeaf1, #0f3543);
+  --card: light-dark(#ffffff, #071e28);
+
+  --ink: light-dark(#06222b, #e6fbff);
+  --ink-2: light-dark(#123c48, #b8dde7);
+  --muted: light-dark(#3f6672, #93c6d4);
+
+  --rule: light-dark(#c6e1e9, #123d4b);
+  --rule-strong: light-dark(#4f8c99, #35899e);
+
+  --signal: light-dark(#0e7490, #22d3ee);
+  --signal-soft: light-dark(#ddf0f5, #06303c);
+  --signal-ink: light-dark(#ffffff, #002028);
+  --brass: light-dark(#4338ca, #67e8f9);
+
+  --good: light-dark(#146c2e, #5ed37a);
+  --warn: light-dark(#8a5a00, #ffc157);
+  --bad: light-dark(#b3261e, #ff8a80);
+}
+
+/* ══ 4. Lime Circuit — acid lime, olive, cream ═══════════════════════════ */
+:root[data-theme="lime-circuit"] {
+  color-scheme: light dark;
+
+  --paper: light-dark(#fdfdf5, #0e1206);
+  --paper-2: light-dark(#f1f6e0, #1f2710);
+  --paper-3: light-dark(#e5edc7, #283218);
+  --card: light-dark(#ffffff, #161c0a);
+
+  --ink: light-dark(#1b2109, #f4ffe3);
+  --ink-2: light-dark(#37431a, #d6e5b4);
+  --muted: light-dark(#4f5a2e, #b5c98a);
+
+  --rule: light-dark(#dce8bc, #2b3519);
+  --rule-strong: light-dark(#7a9138, #5f6e36);
+
+  --signal: light-dark(#3f6212, #a3e635);
+  --signal-soft: light-dark(#eaf3d2, #24300f);
+  --signal-ink: light-dark(#ffffff, #14200a);
+  --brass: light-dark(#8a5a00, #ffc157);
+
+  --good: light-dark(#1f6b45, #5ed37a);
+  --warn: light-dark(#8a5a12, #ffc157);
+  --bad: light-dark(#8f2f2a, #ff8a80);
+}
+
+/* ══ 5. Ink — neutral, high contrast ═════════════════════════════════════ */
+:root[data-theme="ink"] {
+  color-scheme: light dark;
+
+  --paper: light-dark(#ffffff, #0a0a0b);
+  --paper-2: light-dark(#ededef, #1d1d21);
+  --paper-3: light-dark(#e2e2e6, #26262b);
+  --card: light-dark(#f7f7f8, #141416);
+
+  --ink: light-dark(#0a0a0b, #fafafa);
+  --ink-2: light-dark(#2e2e33, #d4d4d8);
+  --muted: light-dark(#52525b, #a1a1aa);
+
+  --rule: light-dark(#dcdce0, #2a2a30);
+  --rule-strong: light-dark(#8e8e98, #6e6e78);
+
+  --signal: light-dark(#1d4ed8, #93c5fd);
+  --signal-soft: light-dark(#e8eefc, #16243a);
+  --signal-ink: light-dark(#ffffff, #0a0a0b);
+  --brass: light-dark(#6b21a8, #d8b4fe);
+
+  --good: light-dark(#146c2e, #5ed37a);
+  --warn: light-dark(#8a5a00, #ffc157);
+  --bad: light-dark(#b3261e, #ff8a80);
+}
+
+/* Unity's names, in either vocabulary, so a page can use both. */
+:root[data-theme] {
+  --canvas: var(--paper);
+  --surface: var(--card);
+  --surface-muted: var(--paper-2);
+  --surface-sunken: var(--paper-3);
+  --line: var(--rule);
+  --line-strong: var(--rule-strong);
+  --ink-soft: var(--ink-2);
+  --ink-faint: var(--muted);
+  --brand: var(--signal);
+  --brand-soft: var(--signal-soft);
+  --brand-ink: var(--signal-ink);
+  --brand-ring: var(--rule-strong);
+  --radius-ui: 12px;
+}
+
+:root[data-mode="light"] { color-scheme: light; }
+:root[data-mode="dark"] { color-scheme: dark; }
+
+/* The sticky masthead was a fixed sand veil, which is exactly what stops a
+   palette from reaching the top of the page. */
+:root[data-theme] .masthead { background: color-mix(in srgb, var(--paper) 92%, transparent); }
+
+:root[data-theme] :focus-visible {
+  outline: 2px solid var(--signal);
+  outline-offset: 2px;
+}
+
+/* ── the switch ────────────────────────────────────────────────────────────
+ * Five named themes, one mode cycle. Same markup on every surface, so a
+ * student, a registrar and a visitor all find it in the same place.
+ */
+.theme-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  background: var(--paper-2);
+}
+
+.theme-switch button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  font-family: var(--mono, ui-monospace);
+  font-size: 9px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  padding: 5px 8px;
+  cursor: pointer;
+}
+
+.theme-switch button em { font-style: normal; }
+
+.theme-switch button span {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  flex: none;
+  border: 1px solid var(--rule-strong);
+}
+
+.theme-switch button[aria-pressed="true"] {
+  background: var(--card);
+  border-color: var(--rule-strong);
+  color: var(--ink);
+}
+
+.theme-switch [data-theme-choice="solar"] span { background: linear-gradient(135deg, #c2410c, #ff8a5b); }
+.theme-switch [data-theme-choice="neon-bloom"] span { background: linear-gradient(135deg, #a21caf, #f472b6); }
+.theme-switch [data-theme-choice="cyan-surge"] span { background: linear-gradient(135deg, #0e7490, #22d3ee); }
+.theme-switch [data-theme-choice="lime-circuit"] span { background: linear-gradient(135deg, #3f6212, #a3e635); }
+.theme-switch [data-theme-choice="ink"] span { background: linear-gradient(135deg, #0a0a0b, #fafafa); }
+
+.theme-switch__mode { border-left: 1px solid var(--rule) !important; }
+
+/* The label is for screen readers and the tooltip; the dot carries the color. */
+@media (max-width: 720px) {
+  .theme-switch button em { display: none; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-theme] .theme-switch button { transition: background 140ms ease, color 140ms ease; }
+}

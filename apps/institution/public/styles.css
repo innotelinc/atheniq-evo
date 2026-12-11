@@ -151,19 +151,19 @@ ol {
 }
 
 .topbar__meta {
-  color: rgba(247, 243, 234, 0.72);
+  color: color-mix(in srgb, var(--paper) 72%, transparent);
 }
 
 .topbar a {
   color: var(--paper);
-  text-decoration-color: rgba(247, 243, 234, 0.4);
+  text-decoration-color: color-mix(in srgb, var(--paper) 40%, transparent);
 }
 
 .masthead {
   position: sticky;
   top: 0;
   z-index: 20;
-  background: rgba(247, 243, 234, 0.94);
+  background: color-mix(in srgb, var(--paper) 94%, transparent);
   border-bottom: 1px solid var(--rule);
   backdrop-filter: saturate(140%) blur(10px);
 }
@@ -712,7 +712,7 @@ ol {
   font-size: 10px;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: rgba(247, 243, 234, 0.6);
+  color: color-mix(in srgb, var(--paper) 60%, transparent);
   font-style: normal;
   margin-top: 28px;
   display: block;
@@ -720,7 +720,7 @@ ol {
 
 .band--ink .eyebrow,
 .band--ink .mono {
-  color: rgba(247, 243, 234, 0.58);
+  color: color-mix(in srgb, var(--paper) 58%, transparent);
 }
 
 .band--ink .stat__value {
@@ -728,7 +728,7 @@ ol {
 }
 
 .band--ink .stat__label {
-  color: rgba(247, 243, 234, 0.6);
+  color: color-mix(in srgb, var(--paper) 60%, transparent);
 }
 
 .stats {
@@ -738,7 +738,7 @@ ol {
 }
 
 .stat {
-  border-left: 1px solid rgba(247, 243, 234, 0.18);
+  border-left: 1px solid color-mix(in srgb, var(--paper) 18%, transparent);
   padding-left: 20px;
 }
 
@@ -857,7 +857,7 @@ ol {
 }
 
 .cta p {
-  color: rgba(247, 243, 234, 0.7);
+  color: color-mix(in srgb, var(--paper) 70%, transparent);
   margin: 12px 0 0;
   max-width: 52ch;
 }
@@ -1091,7 +1091,7 @@ ol {
 }
 
 .table tr:hover td {
-  background: rgba(255, 253, 248, 0.75);
+  background: color-mix(in srgb, var(--card) 75%, transparent);
 }
 
 .table td.num,
@@ -1419,20 +1419,20 @@ ol {
 }
 
 .auth__aside p {
-  color: rgba(247, 243, 234, 0.7);
+  color: color-mix(in srgb, var(--paper) 70%, transparent);
   font-size: 15px;
   max-width: 40ch;
 }
 
 .auth__aside .eyebrow {
-  color: rgba(247, 243, 234, 0.55);
+  color: color-mix(in srgb, var(--paper) 55%, transparent);
 }
 
 .auth__list li {
   font-size: 14px;
-  color: rgba(247, 243, 234, 0.78);
+  color: color-mix(in srgb, var(--paper) 78%, transparent);
   padding: 12px 0;
-  border-top: 1px solid rgba(247, 243, 234, 0.16);
+  border-top: 1px solid color-mix(in srgb, var(--paper) 16%, transparent);
 }
 
 .auth__main {
@@ -1680,7 +1680,7 @@ ol {
 .footer__line {
   font-size: 13px;
   line-height: 1.55;
-  color: rgba(247, 243, 234, 0.6);
+  color: color-mix(in srgb, var(--paper) 60%, transparent);
   max-width: 34ch;
 }
 
@@ -1712,7 +1712,7 @@ ol {
   justify-content: space-between;
   gap: 20px;
   padding-top: 20px;
-  border-top: 1px solid rgba(247, 243, 234, 0.16);
+  border-top: 1px solid color-mix(in srgb, var(--paper) 16%, transparent);
 }
 
 .footer__base p {
